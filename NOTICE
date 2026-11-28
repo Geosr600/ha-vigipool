@@ -1,0 +1,14 @@
+Vigipool Local — third-party notices
+
+Portions adapted from:
+- tomtut-pool-dosing-vigipool, Copyright (c) 2026 TomTuT (MIT License)
+  https://github.com/TomTuTHub/tomtut-pool-dosing-vigipool
+- vigipool (Zelia VP), Copyright (c) 2026 echavet (MIT License)
+  https://github.com/echavet/vigipool
+
+Module definitions (MQTT topics, scales, ranges) for Tild, Ofix, Daisy,
+Antea M/OX/VS, Lynx, VigiBrio and VigiW@tt, and the generic field catalogue,
+were adapted from CCEI's projects, licensed under the Apache License 2.0:
+  https://github.com/developer-ccei-pool/home-assistant-vigipool
+  https://github.com/developer-ccei-pool/home-assistant-vigipool-installer
+They were rewritten into this project's own table format (points.py).

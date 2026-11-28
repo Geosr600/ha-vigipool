@@ -1,0 +1,65 @@
+<p align="center"><img src="docs/logo.png" alt="Vigipool Local" width="420"></p>
+
+# Vigipool Local pour Home Assistant
+
+[![Release](https://img.shields.io/github/v/release/Geosr600/ha-vigipool)](https://github.com/Geosr600/ha-vigipool/releases)
+[![Téléchargements](https://img.shields.io/github/downloads/Geosr600/ha-vigipool/total?label=t%C3%A9l%C3%A9chargements)](https://github.com/Geosr600/ha-vigipool/releases)
+[![HACS](https://img.shields.io/badge/HACS-d%C3%A9p%C3%B4t%20personnalis%C3%A9-41BDF5)](https://hacs.xyz)
+
+Intégration Home Assistant pour les équipements piscine **Vigipool (CCEI)**, en **MQTT local** — sans cloud, sans bridge Mosquitto.
+
+Dans l'univers Vigipool, un seul appareil est connecté au Wi-Fi : la **centrale**. Il embarque un broker MQTT (port 1883, sans authentification) qui relaie aussi les modules associés. L'intégration se connecte à ce broker, **détecte automatiquement chaque module** et crée un appareil par module.
+
+| Module | Préfixe MQTT | Prise en charge |
+|---|---|---|
+| Phileo VP (régulation pH) | `phileox` | pH, consigne, pompe, débit, volumes injectés, bidon, dose max, défauts, modes spa/hivernage |
+| Zelia VP (électrolyseur) | `zelix` | température, production, mode, choc, puissance, durées, dureté de l'eau, conductivité, courant/tension, défauts |
+| Antea OX (sonde redox) | `anteaox` | ORP, débit, hivernage, calibration, date de mise en service, défauts |
+| Oxeo VP (chlore liquide) | `oxeox` | ORP, consigne, pompe, volumes, défauts |
+| Tild VP | `tild` | température, filtration, auxiliaire, éclairage |
+| Ofix VP | `ziphox` | pH, ORP, température, débit |
+| Daisy pH / Daisy OX | `daisyph` / `daisyox` | consignes, injection, volumes, bidon, dose max |
+| Antea M / Antea VS | `anteam` / `anteavs` | température, ORP, consigne, modes filtration/éclairage/aux, vitesse pompe |
+| Lynx VP | `lynx` | injection, volumes |
+| VigiBrio | `x312` | projecteur (on/off, luminosité), vitesse, minuterie |
+| VigiW@tt | `vigiwatt` | puissance, courant, tension, fréquence, facteur de puissance |
+| Autre module (Tild RC…) | `<type>` | catalogue générique (température, pH, ORP, débit, signal…) + **capteurs bruts** pour le reste |
+
+Seuls Phileo VP, Zelia VP et Antea OX ont été vérifiés sur du matériel réel ; les autres tables viennent des modèles publiés par CCEI.
+
+## Installation (HACS)
+
+1. HACS → ⋮ → *Dépôts personnalisés* → `https://github.com/Geosr600/ha-vigipool`, catégorie **Intégration**.
+2. Installer **Vigipool Local**, redémarrer Home Assistant.
+3. *Paramètres → Appareils et services → Ajouter une intégration → Vigipool Local*.
+4. Choisir :
+   - **Recherche automatique** : analyse le port 1883 des réseaux de Home Assistant (modifiable, par ex. ajouter `192.168.20.0/24` si la centrale est sur un autre VLAN), puis ne garde que les brokers qui publient des topics Vigipool — Mosquitto, Zigbee2MQTT, etc. sont ignorés ;
+   - **Saisie de l'adresse IP** de la centrale (IP fixe conseillée), port `1883`.
+
+Home Assistant doit pouvoir joindre `IP_centrale:1883` (attention aux règles inter-VLAN).
+
+## Mise en service Vigipool (rappel)
+
+Lors de la première mise sous tension, n'appuyer que sur le bouton de l'appareil choisi comme centrale (ordre conseillé par CCEI : Tild VP > Ofix VP > Phileo/Oxeo VP > Zelia VP). Les autres modules se rattachent à lui et apparaissent dans l'appli sous *Mon compte*.
+
+## Protocole
+
+```
+<type>_<MAC12>/<dtype>_<r|w>/<nom>/<qualificatif>/reported   ← lecture
+<type>_<MAC12>/<dtype>_<r|w>/<nom>/<qualificatif>/desired    → écriture (types *_w)
+```
+
+Exemple : `phileox_A0B765F996AC/u16_r/value_ph/value/reported` → `728` (pH 7,28).
+
+Les valeurs 65534/65535 signifient « invalide / non configuré » et sont ignorées sur les mesures et consignes.
+
+Les **diagnostics** de l'intégration (*Télécharger les diagnostics*) contiennent tous les topics vus par module — pratique pour cartographier un nouveau module.
+
+
+## Crédits
+
+Tables de points adaptées de projets sous licence MIT :
+- [TomTuTHub/tomtut-pool-dosing-vigipool](https://github.com/TomTuTHub/tomtut-pool-dosing-vigipool) (Phileo VP / Oxeo VP)
+- [echavet/vigipool](https://github.com/echavet/vigipool) (Zelia VP)
+
+Projet communautaire, non affilié à CCEI / Vigipool. Le logo est une création originale du projet, sans lien avec les marques de CCEI.

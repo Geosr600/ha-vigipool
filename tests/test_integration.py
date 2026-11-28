@@ -1,0 +1,306 @@
+"""End-to-end tests inside a Home Assistant test instance (no real broker)."""
+
+from pathlib import Path
+from unittest.mock import AsyncMock, patch
+
+import pytest
+from homeassistant import config_entries
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import entity_registry as er
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.vigipool_local.const import DOMAIN
+
+PHILEO = "phileox_A0B765F996AC"
+ANTEA = "anteax_112233445566"  # unknown type -> raw sensors
+ANTEAOX = "anteaox_8C4B14106B20"
+TILDRC = "tildrc_AABBCCDDEEFF"  # no table -> generic catalogue
+
+
+@pytest.fixture(autouse=True)
+def auto_enable_custom_integrations(enable_custom_integrations):
+    yield
+
+
+FIXTURE = Path(__file__).parent / "fixtures" / "mqtt_zelix_sample.txt"
+
+
+async def _setup(hass: HomeAssistant):
+    entry = MockConfigEntry(domain=DOMAIN, data={"host": "192.0.2.10", "port": 1883})
+    entry.add_to_hass(hass)
+    with patch("custom_components.vigipool_local.hub.VigipoolHub.async_start", AsyncMock()), \
+         patch("custom_components.vigipool_local.hub.VigipoolHub.async_stop", AsyncMock()):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    hub = entry.runtime_data
+    hub._set_connected(True)
+    return entry, hub
+
+
+def _feed(hub, lines):
+    for line in lines:
+        topic, _, payload = line.partition(" ")
+        hub._process(topic, payload)
+
+
+def _eid(hass, platform, prefix, key):
+    return er.async_get(hass).async_get_entity_id(platform, DOMAIN, f"{prefix}_{key}")
+
+
+async def test_phileo_zelia_and_unknown_module(hass: HomeAssistant) -> None:
+    entry, hub = await _setup(hass)
+
+    _feed(hub, [
+        f"{PHILEO}/u16_r/value_ph/value/reported 728",
+        f"{PHILEO}/u16_w/consigne_ph/consigne/reported 740",
+        f"{PHILEO}/u8_r/inject_on/value/reported 1",
+        f"{PHILEO}/u16_r/vol_24h_inject/info/reported 28",
+        f"{PHILEO}/u16_w/vol_bac/info/reported 65535",
+        f"{PHILEO}/u32_r/error/info/reported 2147483648",
+        f"{PHILEO}/i8_r/rssi/info/reported -61",
+        f"{ANTEA}/u16_r/something/value/reported 42",
+        f"{ANTEA}/s44_r/device_id/info/reported {ANTEA}",
+    ])
+    _feed(hub, FIXTURE.read_text().splitlines())
+    _feed(hub, [  # captured on the live Antea OX
+        f"{ANTEAOX}/u16_r/value_orp/value/reported 65534",
+        f"{ANTEAOX}/u8_r/flow_on/value/reported 0",
+        f"{ANTEAOX}/u8_w/winter_mode/info/reported 0",
+        f"{ANTEAOX}/u16_w/orp_calibration_target/info/reported 650",
+        f"{ANTEAOX}/i16_w/orp_adjust/info/reported 0",
+        f"{ANTEAOX}/u32_w/date_mes_orp/info/reported 0",
+        f"{ANTEAOX}/u32_w/date_mes/info/reported 1795868399",
+        f"{ANTEAOX}/u32_r/error/info/reported 0",
+        f"{ANTEAOX}/i8_r/rssi/info/reported -55",
+        f"{ANTEAOX}/u16_r/sw_vers/info/reported 320",
+        f"{TILDRC}/u16_r/value_temp/value/reported 285",
+        f"{TILDRC}/u8_r/flow_on/value/reported 1",
+        f"{TILDRC}/u8_w/mystery/info/reported 7",
+    ])
+    await hass.async_block_till_done()
+
+    ph = hass.states.get(_eid(hass, "sensor", PHILEO, "ph"))
+    assert float(ph.state) == 7.28
+    sp = hass.states.get(_eid(hass, "number", PHILEO, "ph_setpoint"))
+    assert float(sp.state) == 7.4
+    assert hass.states.get(_eid(hass, "binary_sensor", PHILEO, "inject_on")).state == "on"
+    assert float(hass.states.get(_eid(hass, "sensor", PHILEO, "vol_24h")).state) == 0.28
+    # 65535 = not configured -> unknown, not 655.35 L
+    assert hass.states.get(_eid(hass, "number", PHILEO, "vol_bac")).state == "unknown"
+    assert hass.states.get(_eid(hass, "binary_sensor", PHILEO, "max_dose_reached")).state == "on"
+    err = hass.states.get(_eid(hass, "sensor", PHILEO, "error"))
+    assert "E24" in err.state and err.attributes["bits"] == [31]
+
+    # Setpoint change echoed on info/reported wins over the stale snapshot
+    _feed(hub, [f"{PHILEO}/u16_w/consigne_ph/info/reported 720"])
+    await hass.async_block_till_done()
+    assert float(hass.states.get(_eid(hass, "number", PHILEO, "ph_setpoint")).state) == 7.2
+
+    zelia = "zelix_8C4B14821190"
+    assert float(hass.states.get(_eid(hass, "sensor", zelia, "water_temp")).state) == 28.5
+    assert hass.states.get(_eid(hass, "select", zelia, "mode_ely")).state == "Auto"
+    assert hass.states.get(_eid(hass, "sensor", zelia, "prod_state")).state == "Production"
+    assert float(hass.states.get(_eid(hass, "sensor", zelia, "current")).state) == 3.2
+    assert hass.states.get(_eid(hass, "sensor", zelia, "error")).state == "OK"
+
+    # Water hardness (live capture on a Zelia VP: u8_w/water_hardness/info = 3)
+    _feed(hub, [f"{zelia}/u8_w/water_hardness/info/reported 3"])
+    await hass.async_block_till_done()
+    hardness = _eid(hass, "select", zelia, "water_hardness")
+    assert hass.states.get(hardness).state == "Plutôt dure"
+    with patch.object(hub, "_client") as client:
+        await hass.services.async_call(
+            "select", "select_option", {"entity_id": hardness, "option": "Très dure"}, blocking=True
+        )
+        client.publish.assert_called_with(
+            f"{zelia}/u8_w/water_hardness/info/desired", "5", qos=0, retain=False
+        )
+
+    # Antea OX table
+    assert hass.states.get(_eid(hass, "sensor", ANTEAOX, "orp")).state == "unknown"
+    _feed(hub, [f"{ANTEAOX}/u16_r/value_orp/value/reported 702"])
+    await hass.async_block_till_done()
+    assert hass.states.get(_eid(hass, "sensor", ANTEAOX, "orp")).state == "702"
+    assert hass.states.get(_eid(hass, "binary_sensor", ANTEAOX, "flow_on")).state == "off"
+    assert hass.states.get(_eid(hass, "switch", ANTEAOX, "winter_mode")).state == "off"
+    assert hass.states.get(_eid(hass, "sensor", ANTEAOX, "rssi")).state == "-55"
+    assert hass.states.get(_eid(hass, "sensor", ANTEAOX, "probe_date")).state == "unknown"
+
+    # Module without table -> generic catalogue + raw for the rest
+    assert float(hass.states.get(_eid(hass, "sensor", TILDRC, "value_temp")).state) == 28.5
+    assert hass.states.get(_eid(hass, "binary_sensor", TILDRC, "flow_on")).state == "on"
+    assert hass.states.get(_eid(hass, "sensor", TILDRC, "raw_u8_w_mystery_info")).state == "7"
+
+    # Unknown module -> raw sensors
+    raw = hass.states.get(_eid(hass, "sensor", ANTEA, "raw_u16_r_something_value"))
+    assert raw.state == "42"
+    assert hass.states.get(_eid(hass, "sensor", ANTEA, "raw_s44_r_device_id_info")).state == ANTEA
+
+    # Writes go to .../desired with the raw value
+    with patch.object(hub, "_client") as client:
+        await hass.services.async_call(
+            "number", "set_value",
+            {"entity_id": _eid(hass, "number", PHILEO, "ph_setpoint"), "value": 7.3},
+            blocking=True,
+        )
+        client.publish.assert_called_with(
+            f"{PHILEO}/u16_w/consigne_ph/consigne/desired", "730", qos=0, retain=False
+        )
+        await hass.services.async_call(
+            "select", "select_option",
+            {"entity_id": _eid(hass, "select", zelia, "mode_ely"), "option": "Régulé"},
+            blocking=True,
+        )
+        topics = [c.args[:2] for c in client.publish.call_args_list]
+        assert (f"{zelia}/u8_w/mode_ely/info/desired", "3") in topics
+        assert (f"{zelia}/u8_w/mode_choc/info/desired", "0") in topics
+    assert float(hass.states.get(_eid(hass, "number", PHILEO, "ph_setpoint")).state) == 7.3
+
+    # Disconnect beyond grace -> unavailable
+    hub._set_connected(False)
+    hub._disconnected_at -= 10_000
+    hub._async_check_availability()
+    await hass.async_block_till_done()
+    assert hass.states.get(_eid(hass, "sensor", PHILEO, "ph")).state == "unavailable"
+
+    with patch("custom_components.vigipool_local.hub.VigipoolHub.async_stop", AsyncMock()):
+        assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_config_flow_manual(hass: HomeAssistant) -> None:
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    assert result["type"] is FlowResultType.MENU
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "manual"}
+    )
+    assert result["step_id"] == "manual"
+
+    with patch("custom_components.vigipool_local.config_flow.discover_modules", side_effect=OSError):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"host": "192.0.2.10", "port": 1883}
+        )
+    assert result["errors"] == {"base": "cannot_connect"}
+
+    with patch("custom_components.vigipool_local.config_flow.discover_modules",
+               return_value=[PHILEO, ANTEA]):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"host": "192.0.2.10", "port": 1883}
+        )
+    assert result["step_id"] == "confirm"
+    assert "Phileo VP" in result["description_placeholders"]["modules"]
+
+    with patch("custom_components.vigipool_local.async_setup_entry", return_value=True):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"] == {"host": "192.0.2.10", "port": 1883}
+
+
+async def test_config_flow_scan(hass: HomeAssistant) -> None:
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    with patch("custom_components.vigipool_local.config_flow.network.async_get_adapters",
+               return_value=[{"enabled": True, "ipv4": [
+                   {"address": "192.168.1.50", "network_prefix": 24}]}]):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"next_step_id": "scan"}
+        )
+    assert result["step_id"] == "scan"
+
+    # Invalid / too large network
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"networks": "10.0.0.0/16", "port": 1883}
+    )
+    assert result["errors"] == {"networks": "network_too_large"}
+
+    async def fake_scan(nets, port, probe):
+        assert [str(n) for n in nets] == ["192.168.1.0/24", "192.168.20.0/24"]
+        return {"192.168.20.98": [ANTEAOX, PHILEO, "zelix_90380CFB6EE4"]}
+
+    with patch("custom_components.vigipool_local.config_flow.scan", side_effect=fake_scan):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"networks": "192.168.1.0/24, 192.168.20.0/24", "port": 1883}
+        )
+    assert result["step_id"] == "pick"
+
+    with patch("custom_components.vigipool_local.async_setup_entry", return_value=True):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"centrale": "192.168.20.98"}
+        )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"] == {"host": "192.168.20.98", "port": 1883}
+    assert "Zelia VP" in result["title"]
+
+    # Nothing found
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "scan"}
+    )
+    with patch("custom_components.vigipool_local.config_flow.scan", return_value={}):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"networks": "192.168.30.0/24", "port": 1883}
+        )
+    assert result["errors"] == {"base": "no_centrale"}
+
+
+async def test_vigibrio_light_and_integers(hass: HomeAssistant) -> None:
+    entry, hub = await _setup(hass)
+    brio = "x312_0011223344AA"
+    _feed(hub, [
+        f"{brio}/u8_w/x3_state/info/reported 0",
+        f"{brio}/u8_w/x3_bright/info/reported 50",
+        f"{PHILEO}/u8_r/mode_ph/info/reported 0",
+    ])
+    await hass.async_block_till_done()
+    light = _eid(hass, "light", brio, "light")
+    assert hass.states.get(light).state == "off"
+    assert hass.states.get(_eid(hass, "sensor", PHILEO, "mode")).state == "0"
+
+    with patch.object(hub, "_client") as client:
+        await hass.services.async_call(
+            "light", "turn_on", {"entity_id": light, "brightness": 255}, blocking=True
+        )
+        topics = [c.args[:2] for c in client.publish.call_args_list]
+    assert (f"{brio}/u8_w/x3_bright/info/desired", "100") in topics
+    assert (f"{brio}/u8_w/x3_state/info/desired", "1") in topics
+    state = hass.states.get(light)
+    assert state.state == "on" and state.attributes["brightness"] == 255
+
+    with patch("custom_components.vigipool_local.hub.VigipoolHub.async_stop", AsyncMock()):
+        assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_tank_tracking_and_translation_keys(hass: HomeAssistant) -> None:
+    entry, hub = await _setup(hass)
+    _feed(hub, [
+        f"{PHILEO}/u16_w/vol_bac/info/reported 2000",          # 20 L tank
+        f"{PHILEO}/u16_r/vol_tot_inject/value/reported 1000",  # 10 L so far
+    ])
+    await hass.async_block_till_done()
+    tank = _eid(hass, "sensor", PHILEO, "tank_remaining")
+    button = _eid(hass, "button", PHILEO, "tank_refilled")
+    assert float(hass.states.get(tank).state) == 20.0  # assumed full at first run
+
+    _feed(hub, [f"{PHILEO}/u16_r/vol_tot_inject/value/reported 1350"])  # +3.5 L
+    await hass.async_block_till_done()
+    state = hass.states.get(tank)
+    assert float(state.state) == 16.5
+    assert state.attributes["percent"] == 82
+
+    await hass.services.async_call("button", "press", {"entity_id": button}, blocking=True)
+    await hass.async_block_till_done()
+    assert float(hass.states.get(tank).state) == 20.0
+    assert hass.states.get(tank).attributes["baseline_total"] == 13.5
+
+    # The card finds entities by translation_key
+    reg = er.async_get(hass)
+    assert reg.async_get(_eid(hass, "sensor", PHILEO, "ph")).translation_key == "ph"
+    assert reg.async_get(tank).translation_key == "tank_remaining"
+
+    with patch("custom_components.vigipool_local.hub.VigipoolHub.async_stop", AsyncMock()):
+        assert await hass.config_entries.async_unload(entry.entry_id)

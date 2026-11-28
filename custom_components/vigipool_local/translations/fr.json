@@ -1,0 +1,51 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Vigipool Local",
+        "description": "Comment trouver la centrale Vigipool (l'appareil connecté au Wi-Fi) ?",
+        "menu_options": {
+          "scan": "Recherche automatique sur le réseau",
+          "manual": "Saisir l'adresse IP"
+        }
+      },
+      "scan": {
+        "title": "Recherche automatique",
+        "description": "Réseaux à analyser (port MQTT ouvert, puis vérification Vigipool). Par défaut, ceux de Home Assistant. Si la centrale est sur un autre VLAN, ajoutez-le, par ex. `192.168.20.0/24`. Plusieurs réseaux séparés par des virgules, /22 maximum chacun.",
+        "data": {
+          "networks": "Réseaux",
+          "port": "Port MQTT"
+        }
+      },
+      "pick": {
+        "title": "Centrales trouvées",
+        "description": "{count} centrale(s) Vigipool trouvée(s). Choisissez celle à ajouter.",
+        "data": {
+          "centrale": "Centrale"
+        }
+      },
+      "manual": {
+        "title": "Centrale Vigipool",
+        "description": "Adresse IP de l'appareil Vigipool qui joue le rôle de « centrale ». Son broker MQTT intégré relaie tous les modules associés.",
+        "data": {
+          "host": "Hôte / adresse IP",
+          "port": "Port MQTT"
+        }
+      },
+      "confirm": {
+        "title": "Modules trouvés",
+        "description": "Modules détectés sur le broker :\n\n{modules}\n\nLes modules qui apparaîtront plus tard seront ajoutés automatiquement."
+      }
+    },
+    "error": {
+      "cannot_connect": "Impossible de joindre le broker MQTT à cette adresse.",
+      "no_modules": "Connecté, mais aucun module Vigipool n'a publié en 6 s. Vérifiez que l'appareil est bien la centrale et réessayez.",
+      "no_centrale": "Aucune centrale Vigipool trouvée sur ces réseaux. Vérifiez le VLAN, ou saisissez l'adresse IP.",
+      "invalid_network": "Réseau invalide. Exemple : 192.168.20.0/24",
+      "network_too_large": "Réseau trop grand (maximum /22, soit 1024 adresses)."
+    },
+    "abort": {
+      "already_configured": "Cette centrale est déjà configurée."
+    }
+  }
+}

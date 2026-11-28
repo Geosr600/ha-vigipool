@@ -1,0 +1,518 @@
+"""Declarative data-point tables per Vigipool module type.
+
+Kept free of Home Assistant imports so it can be unit-tested on its own.
+Device classes, units, etc. are plain strings and converted by the platforms.
+
+Sources (MIT licensed, adapted):
+- Phileo VP: TomTuTHub/tomtut-pool-dosing-vigipool (PHILEO_POINTS)
+- Zelia VP:  echavet/vigipool (models.py, docs/ENTITIES.md)
+- Other CCEI modules (Tild, Ofix, Daisy, AnteaM/OX/VS, Lynx, VigiBrio,
+  VigiW@tt) and the generic field catalogue: CCEI's own
+  developer-ccei-pool/home-assistant-vigipool(-installer) templates.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field, replace
+
+
+@dataclass(frozen=True)
+class Point:
+    """One Home Assistant entity backed by one (or more) MQTT data points."""
+
+    key: str
+    name: str
+    platform: str  # sensor | binary_sensor | number | switch | select
+    dtype: str  # e.g. "u16_r"
+    mqtt_name: str  # e.g. "value_ph"
+    # Read qualifiers, by priority. The first one that has a value wins.
+    # (Phileo setpoints: "info" carries changes, "consigne" the retained
+    # snapshot that can go stale after a change.)
+    qualifiers: tuple[str, ...] = ("info",)
+    write_qualifier: str | None = None  # defaults to qualifiers[0]
+    divisor: float = 1.0  # user value = raw / divisor
+    filter_sentinel: bool = False  # drop 65534/65535 raw values
+    # Rendering
+    unit: str | None = None
+    device_class: str | None = None
+    state_class: str | None = None
+    category: str | None = None  # "diagnostic" | "config" | None
+    icon: str | None = None
+    precision: int | None = None
+    enabled_default: bool = True
+    # sensor: "number" | "enum" | "text" | "timestamp" (unix s, 0 = none)
+    #         | "auto_temp" (raw > 60 -> /10, as CCEI does)
+    #         | "error_codes" (bit n = En, Zelia)
+    #         | "error_bits" (bit list; bit 31 = daily max dose, Phileo/Oxeo)
+    kind: str = "number"
+    value_map: dict[int, str] = field(default_factory=dict)  # enum/select
+    # binary_sensor
+    on_if_gt: float | None = None
+    on_value: float | None = 1.0
+    bit: int | None = None  # binary sensor on a single bit of the raw value
+    # number
+    min_value: float | None = None
+    max_value: float | None = None
+    step: float | None = None
+    number_mode: str = "box"
+    # light: optional brightness data point (0-100 %), same prefix
+    brightness: tuple[str, str, str] | None = None
+    # Extra raw writes sent after the main one: (dtype, name, qualifier, raw)
+    extra_writes: tuple[tuple[str, str, str, int], ...] = ()
+
+    @property
+    def read_paths(self) -> tuple[str, ...]:
+        return tuple(f"{self.dtype}/{self.mqtt_name}/{q}" for q in self.qualifiers)
+
+    @property
+    def write_path(self) -> tuple[str, str, str]:
+        return (self.dtype, self.mqtt_name, self.write_qualifier or self.qualifiers[0])
+
+
+# ---------------------------------------------------------------------------
+# Phileo VP (pH regulation) — prefix "phileox_"
+# ---------------------------------------------------------------------------
+PHILEO_POINTS: tuple[Point, ...] = (
+    Point("ph", "pH", "sensor", "u16_r", "value_ph", ("value",), divisor=100,
+          filter_sentinel=True, device_class="ph", state_class="measurement",
+          precision=2),
+    Point("ph_setpoint", "Consigne pH", "number", "u16_w", "consigne_ph",
+          ("info", "consigne"), write_qualifier="consigne", divisor=100,
+          filter_sentinel=True, min_value=6.8, max_value=7.6, step=0.05,
+          icon="mdi:target", category="config"),
+    Point("inject_on", "Pompe doseuse", "binary_sensor", "u8_r", "inject_on",
+          ("value",), device_class="running", icon="mdi:pump"),
+    Point("flow_on", "Débit", "binary_sensor", "u8_r", "flow_on", ("value",),
+          device_class="moving", icon="mdi:waves"),
+    Point("vol_24h", "Injecté aujourd'hui", "sensor", "u16_r", "vol_24h_inject",
+          ("info",), divisor=100, unit="L", device_class="volume",
+          state_class="total_increasing", precision=2),
+    Point("vol_total", "Injecté total", "sensor", "u16_r", "vol_tot_inject",
+          ("value",), divisor=100, unit="L", device_class="volume",
+          state_class="total_increasing", precision=2),
+    Point("vol_bac", "Volume du bidon", "number", "u16_w", "vol_bac", ("info",),
+          divisor=100, filter_sentinel=True, unit="L", min_value=1,
+          max_value=60, step=1, category="config", icon="mdi:bottle-tonic"),
+    Point("vol_max_24h", "Dose max par jour", "number", "u16_w", "vol_max_24h",
+          ("info",), divisor=100, filter_sentinel=True, unit="L", min_value=0,
+          max_value=3, step=0.1, category="config", icon="mdi:cup-water"),
+    Point("max_dose_reached", "Dose max journalière atteinte", "binary_sensor",
+          "u32_r", "error", ("info",), bit=31, device_class="problem"),
+    Point("fault", "Défaut", "binary_sensor", "u32_r", "error", ("info",),
+          on_if_gt=0, on_value=None, device_class="problem"),
+    Point("error", "Registre d'erreur", "sensor", "u32_r", "error", ("info",),
+          kind="error_bits", category="diagnostic"),
+    Point("mode", "Mode pH (code)", "sensor", "u8_r", "mode_ph", ("info",),
+          category="diagnostic", precision=0),
+    Point("spa_mode", "Mode spa", "switch", "u8_w", "spa_mode", ("info",),
+          category="config", icon="mdi:hot-tub"),
+    Point("winter_mode", "Mode hivernage", "switch", "u8_w", "winter_mode",
+          ("info",), category="config", icon="mdi:snowflake"),
+    Point("rssi", "Signal Wi-Fi", "sensor", "i8_r", "rssi", ("info",),
+          unit="dBm", device_class="signal_strength", state_class="measurement",
+          category="diagnostic"),
+    Point("sw_vers", "Firmware", "sensor", "u16_r", "sw_vers", ("info",),
+          kind="text", category="diagnostic"),
+)
+
+# ---------------------------------------------------------------------------
+# Oxeo VP (liquid chlorine dosing, relayed by a Phileo) — prefix "oxeox_"
+# ---------------------------------------------------------------------------
+OXEO_POINTS: tuple[Point, ...] = (
+    Point("orp", "Redox (ORP)", "sensor", "u16_r", "value_orp", ("value",),
+          filter_sentinel=True, unit="mV", device_class="voltage",
+          state_class="measurement", precision=0),
+    Point("orp_setpoint", "Consigne redox", "number", "u16_w", "consigne_orp",
+          ("info", "consigne"), write_qualifier="consigne",
+          filter_sentinel=True, unit="mV", min_value=500, max_value=750,
+          step=10, category="config", icon="mdi:target"),
+    Point("inject_on", "Pompe doseuse", "binary_sensor", "u8_r", "inject_on",
+          ("value",), device_class="running", icon="mdi:pump"),
+    Point("vol_24h", "Injecté aujourd'hui", "sensor", "u16_r", "vol_24h_inject",
+          ("info",), divisor=100, unit="L", device_class="volume",
+          state_class="total_increasing", precision=2),
+    Point("vol_total", "Injecté total", "sensor", "u16_r", "vol_tot_inject",
+          ("value",), divisor=100, unit="L", device_class="volume",
+          state_class="total_increasing", precision=2),
+    Point("vol_bac", "Volume du bidon", "number", "u16_w", "vol_bac", ("info",),
+          divisor=100, filter_sentinel=True, unit="L", min_value=1,
+          max_value=60, step=1, category="config"),
+    Point("vol_max_24h", "Dose max par jour", "number", "u16_w", "vol_max_24h",
+          ("info",), divisor=100, filter_sentinel=True, unit="L", min_value=0,
+          max_value=3, step=0.1, category="config"),
+    Point("max_dose_reached", "Dose max journalière atteinte", "binary_sensor",
+          "u32_r", "error", ("info",), bit=31, device_class="problem"),
+    Point("fault", "Défaut", "binary_sensor", "u32_r", "error", ("info",),
+          on_if_gt=0, on_value=None, device_class="problem"),
+    Point("error", "Registre d'erreur", "sensor", "u32_r", "error", ("info",),
+          kind="error_bits", category="diagnostic"),
+    Point("rssi", "Signal", "sensor", "i8_r", "rssi", ("info",), unit="dBm",
+          device_class="signal_strength", state_class="measurement",
+          category="diagnostic"),
+    Point("sw_vers", "Firmware", "sensor", "u16_r", "sw_vers", ("info",),
+          kind="text", category="diagnostic"),
+)
+
+# ---------------------------------------------------------------------------
+# Zelia VP (salt electrolyser) — prefix "zelix_"
+# ---------------------------------------------------------------------------
+ZELIA_MODE_MAP = {0: "Arrêt", 1: "Programmé", 2: "Auto", 3: "Régulé"}
+ZELIA_PROD_MAP = {0: "Arrêt", 1: "Production", 2: "Inversion de polarité"}
+ZELIA_HARDNESS_MAP = {0: "Très douce", 1: "Douce", 2: "Plutôt douce", 3: "Plutôt dure",
+                      4: "Dure", 5: "Très dure"}
+
+ZELIA_POINTS: tuple[Point, ...] = (
+    Point("water_temp", "Température de l'eau", "sensor", "u16_r", "value_temp",
+          ("value",), divisor=10, filter_sentinel=True, unit="°C",
+          device_class="temperature", state_class="measurement", precision=1),
+    Point("prod_chlore", "Production de chlore", "sensor", "u8_r", "prod_chlore",
+          ("value",), unit="g/h", state_class="measurement", precision=0,
+          icon="mdi:flask"),
+    Point("prod_state", "État production", "sensor", "u8_r", "prod_on",
+          ("value",), kind="enum", value_map=ZELIA_PROD_MAP),
+    Point("production", "Production active", "binary_sensor", "u8_r", "prod_on",
+          ("value",), on_if_gt=0, on_value=None, device_class="running"),
+    Point("flow_on", "Débit", "binary_sensor", "u8_r", "flow_on", ("value",),
+          device_class="moving", icon="mdi:waves"),
+    Point("cover", "Couverture fermée", "binary_sensor", "u8_r", "couv_on",
+          ("value",), icon="mdi:pool"),
+    Point("conductivity", "Conductivité", "sensor", "u16_r", "value_cond",
+          ("value",), unit="mS/cm", state_class="measurement", precision=0),
+    Point("voltage", "Tension cellule", "sensor", "u16_r", "voltage_ely",
+          ("value",), unit="V", device_class="voltage",
+          state_class="measurement", category="diagnostic"),
+    Point("current", "Courant cellule", "sensor", "u16_r", "current_ely",
+          ("value",), divisor=10, unit="A", device_class="current",
+          state_class="measurement", category="diagnostic", precision=1),
+    Point("duration_done", "Durée de production du jour", "sensor", "u16_r",
+          "ely_duration_in_minut", ("value",), unit="min",
+          device_class="duration", state_class="measurement"),
+    Point("duration_target", "Durée de production cible", "sensor", "u16_r",
+          "ely_duration_compensated", ("value",), unit="min",
+          device_class="duration", state_class="measurement"),
+    Point("internal_temp", "Température interne", "sensor", "u16_r",
+          "value_temp_int", ("value",), divisor=10, filter_sentinel=True,
+          unit="°C", device_class="temperature", state_class="measurement",
+          category="diagnostic", precision=1),
+    Point("mode_ely", "Mode électrolyse", "select", "u8_w", "mode_ely",
+          ("info",), value_map=ZELIA_MODE_MAP, icon="mdi:cog",
+          # Selecting a normal mode also ends a running shock (as the app does).
+          extra_writes=(("u8_w", "mode_choc", "info", 0),)),
+    Point("mode_choc", "Mode choc", "switch", "u8_w", "mode_choc", ("info",),
+          icon="mdi:flash"),
+    Point("winter_mode", "Mode hivernage", "switch", "u8_w", "winter_mode",
+          ("info",), category="config", icon="mdi:snowflake"),
+    # Water hardness (sets the polarity-reversal cycle of the cell)
+    Point("water_hardness", "Dureté de l'eau", "select", "u8_w", "water_hardness",
+          ("info",), value_map=ZELIA_HARDNESS_MAP, category="config",
+          icon="mdi:water-opacity"),
+    Point("power_ely", "Puissance", "number", "u8_w", "power_ely", ("info",),
+          unit="%", min_value=0, max_value=100, step=1, number_mode="slider",
+          category="config"),
+    Point("duration_theo", "Durée de production théorique", "number", "u8_w",
+          "ely_duration_theo", ("info",), unit="h", min_value=1, max_value=24,
+          step=1, category="config"),
+    Point("choc_duration", "Durée du choc", "number", "u8_w", "choc_duration",
+          ("info",), unit="h", min_value=1, max_value=24, step=1,
+          category="config"),
+    Point("temp_min_off", "Température mini de production", "number", "u16_w",
+          "temp_min_off_ely", ("info",), divisor=10, filter_sentinel=True,
+          unit="°C", min_value=10, max_value=25, step=0.5, category="config"),
+    # Used by the "Régulé" mode (production driven by the ORP measurement)
+    Point("consigne_orp", "Consigne redox", "number", "u16_w", "consigne_orp",
+          ("info",), filter_sentinel=True, unit="mV", min_value=500, max_value=800,
+          step=10, category="config", icon="mdi:target"),
+    Point("fault", "Défaut", "binary_sensor", "u32_r", "error", ("info",),
+          on_if_gt=0, on_value=None, device_class="problem"),
+    Point("error", "Code erreur", "sensor", "u32_r", "error", ("info",),
+          kind="error_codes", category="diagnostic"),
+    Point("rssi", "Signal", "sensor", "i8_r", "rssi", ("info",), unit="dBm",
+          device_class="signal_strength", state_class="measurement",
+          category="diagnostic"),
+    Point("sw_vers", "Firmware", "sensor", "u16_r", "sw_vers", ("info",),
+          kind="text", category="diagnostic"),
+)
+
+# ---------------------------------------------------------------------------
+# Common diagnostics shared by every module
+# ---------------------------------------------------------------------------
+def _common(*, rssi: bool = True, firmware: bool = True) -> tuple[Point, ...]:
+    pts: list[Point] = []
+    if rssi:
+        pts.append(Point("rssi", "Signal", "sensor", "i8_r", "rssi", ("info",),
+                         unit="dBm", device_class="signal_strength",
+                         state_class="measurement", category="diagnostic"))
+    if firmware:
+        pts.append(Point("sw_vers", "Firmware", "sensor", "u16_r", "sw_vers",
+                         ("info",), kind="text", category="diagnostic"))
+    pts.append(Point("serial_num", "Numéro de série", "sensor", "s33_r",
+                     "serial_num", ("info",), kind="text", category="diagnostic",
+                     enabled_default=False))
+    return tuple(pts)
+
+
+# ---------------------------------------------------------------------------
+# Antea OX (ORP transmitter feeding the Zelia) — prefix "anteaox_"
+# Topics observed on a live unit + CCEI template anteaox.yaml
+# ---------------------------------------------------------------------------
+ANTEAOX_POINTS: tuple[Point, ...] = (
+    Point("orp", "Redox (ORP)", "sensor", "u16_r", "value_orp", ("value",),
+          filter_sentinel=True, unit="mV", device_class="voltage",
+          state_class="measurement", precision=0),
+    Point("flow_on", "Débit", "binary_sensor", "u8_r", "flow_on", ("value",),
+          device_class="moving", icon="mdi:waves"),
+    Point("winter_mode", "Mode hivernage", "switch", "u8_w", "winter_mode",
+          ("info",), category="config", icon="mdi:snowflake"),
+    Point("orp_calibration_target", "Cible de calibration redox", "number",
+          "u16_w", "orp_calibration_target", ("info",), filter_sentinel=True,
+          unit="mV", min_value=200, max_value=900, step=10, category="config",
+          enabled_default=False),
+    Point("orp_adjust", "Correction redox", "number", "i16_w", "orp_adjust",
+          ("info",), unit="mV", min_value=-200, max_value=200, step=1,
+          category="config", enabled_default=False),
+    Point("probe_date", "Mise en service de la sonde", "sensor", "u32_w",
+          "date_mes_orp", ("info", "value"), kind="timestamp",
+          device_class="timestamp", category="diagnostic"),
+    Point("last_measure", "Dernière mesure", "sensor", "u32_w", "date_mes",
+          ("info",), kind="timestamp", device_class="timestamp",
+          category="diagnostic", enabled_default=False),
+    Point("fault", "Défaut", "binary_sensor", "u32_r", "error", ("info",),
+          on_if_gt=0, on_value=None, device_class="problem"),
+    Point("error", "Registre d'erreur", "sensor", "u32_r", "error", ("info",),
+          kind="error_bits", category="diagnostic"),
+    *_common(),
+)
+
+# ---------------------------------------------------------------------------
+# CCEI catalogue (developer-ccei-pool templates), modules not owned here
+# ---------------------------------------------------------------------------
+MODE_MAP = {0: "OFF", 1: "ON", 2: "PROG", 3: "AUTO"}
+
+TILD_POINTS: tuple[Point, ...] = (
+    Point("water_temp", "Température de l'eau", "sensor", "u16_r", "value_temp",
+          ("value",), divisor=10, filter_sentinel=True, unit="°C",
+          device_class="temperature", state_class="measurement", precision=1),
+    Point("filtration", "Filtration", "switch", "u8_w", "filt_state", ("info",),
+          icon="mdi:pump"),
+    Point("auxiliary", "Auxiliaire", "switch", "u16_w", "aux_conf", ("info",),
+          icon="mdi:power-socket-eu"),
+    Point("light", "Éclairage", "light", "u8_w", "light_state", ("info",)),
+    *_common(firmware=False),
+)
+
+OFIX_POINTS: tuple[Point, ...] = (
+    Point("ph", "pH", "sensor", "u16_r", "value_ph", ("value",), divisor=100,
+          filter_sentinel=True, device_class="ph", state_class="measurement",
+          precision=2),
+    Point("orp", "Redox (ORP)", "sensor", "u16_r", "value_orp", ("value",),
+          filter_sentinel=True, unit="mV", device_class="voltage",
+          state_class="measurement", precision=0),
+    Point("water_temp", "Température de l'eau", "sensor", "u16_r", "value_temp",
+          ("value",), divisor=10, filter_sentinel=True, unit="°C",
+          device_class="temperature", state_class="measurement", precision=1),
+    Point("flow_on", "Débit", "binary_sensor", "u8_r", "flow_on", ("value",),
+          device_class="moving", icon="mdi:waves"),
+    *_common(firmware=False),
+)
+
+_DOSING_VOLUMES = (
+    Point("vol_24h", "Injecté aujourd'hui", "sensor", "u16_r", "vol_24h_inject",
+          ("info",), divisor=100, unit="L", device_class="volume",
+          state_class="total_increasing", precision=2),
+    Point("vol_total", "Injecté total", "sensor", "u16_r", "vol_tot_inject",
+          ("info", "value"), divisor=100, unit="L", device_class="volume",
+          state_class="total_increasing", precision=2),
+)
+_TANK_SETTINGS = (
+    Point("vol_bac", "Volume du bidon", "number", "u16_w", "vol_bac", ("info",),
+          divisor=100, filter_sentinel=True, unit="L", min_value=0,
+          max_value=50, step=1, category="config"),
+    Point("vol_max_24h", "Dose max par jour", "number", "u16_w", "vol_max_24h",
+          ("info",), divisor=100, filter_sentinel=True, unit="L", min_value=0,
+          max_value=2, step=0.1, category="config"),
+)
+
+DAISYPH_POINTS: tuple[Point, ...] = (
+    Point("ph_setpoint", "Consigne pH", "number", "u16_w", "consigne_ph",
+          ("info", "consigne"), write_qualifier="consigne", divisor=100,
+          filter_sentinel=True, min_value=6.8, max_value=7.6, step=0.1,
+          category="config", icon="mdi:target"),
+    Point("inject_on", "Pompe doseuse", "binary_sensor", "u8_r", "inject_on",
+          ("info", "value"), device_class="running", icon="mdi:pump"),
+    Point("mode", "Mode pH (code)", "sensor", "u8_r", "mode_ph", ("info",),
+          category="diagnostic"),
+    *_DOSING_VOLUMES, *_TANK_SETTINGS, *_common(),
+)
+
+DAISYOX_POINTS: tuple[Point, ...] = (
+    Point("orp", "Redox (ORP)", "sensor", "u16_r", "value_orp", ("value",),
+          filter_sentinel=True, unit="mV", device_class="voltage",
+          state_class="measurement", precision=0),
+    Point("orp_setpoint", "Consigne redox", "number", "u16_w", "consigne_orp",
+          ("info", "consigne"), write_qualifier="consigne",
+          filter_sentinel=True, unit="mV", min_value=500, max_value=700,
+          step=50, category="config", icon="mdi:target"),
+    *_TANK_SETTINGS, *_common(),
+)
+
+ANTEAM_POINTS: tuple[Point, ...] = (
+    Point("temperature", "Température", "sensor", "u16_r", "value_temp",
+          ("value",), kind="auto_temp", filter_sentinel=True, unit="°C",
+          device_class="temperature", state_class="measurement", precision=1),
+    Point("orp", "Redox (ORP)", "sensor", "u16_r", "value_orp", ("value",),
+          filter_sentinel=True, unit="mV", device_class="voltage",
+          state_class="measurement", precision=0),
+    Point("orp_setpoint", "Consigne redox", "number", "u16_w", "consigne_orp",
+          ("info",), filter_sentinel=True, unit="mV", min_value=300,
+          max_value=990, step=10, category="config", icon="mdi:target"),
+    Point("filt_mode", "Mode filtration", "select", "u8_w", "filt_mode",
+          ("info",), value_map=MODE_MAP, icon="mdi:pump"),
+    Point("light_mode", "Mode éclairage", "select", "u8_w", "light_mode",
+          ("info",), value_map=MODE_MAP, icon="mdi:lightbulb"),
+    Point("aux1_mode", "Mode auxiliaire 1", "select", "u8_w", "aux1_mode",
+          ("info",), value_map=MODE_MAP),
+    Point("aux2_mode", "Mode auxiliaire 2", "select", "u8_w", "aux2_mode",
+          ("info",), value_map=MODE_MAP),
+    *_common(firmware=False),
+)
+
+ANTEAVS_POINTS: tuple[Point, ...] = (
+    Point("filt_mode", "Mode filtration", "select", "u8_w", "filt_mode",
+          ("info",), value_map=MODE_MAP, icon="mdi:pump"),
+    Point("filt_speed", "Vitesse de filtration", "sensor", "u8_w", "filt_speed",
+          ("info",), icon="mdi:speedometer"),
+    Point("filt_skim", "Mode skimmer", "sensor", "u8_w", "filt_skim", ("info",)),
+    Point("pump_id", "Identifiant pompe", "sensor", "u16_w", "pump_id",
+          ("info",), category="diagnostic"),
+    Point("pump_conf", "Configuration relais / vitesse", "sensor", "u16_w",
+          "pump_conf", ("info",), category="diagnostic"),
+    *_common(),
+)
+
+LYNX_POINTS: tuple[Point, ...] = (
+    Point("inject_on", "Injection", "binary_sensor", "u8_r", "inject_on",
+          ("info", "value"), device_class="running", icon="mdi:pump"),
+    *_DOSING_VOLUMES, *_common(),
+)
+
+VIGIBRIO_POINTS: tuple[Point, ...] = (
+    Point("light", "Projecteur", "light", "u8_w", "x3_state", ("info",),
+          brightness=("u8_w", "x3_bright", "info")),
+    Point("speed", "Vitesse des effets", "number", "u8_w", "x3_speed",
+          ("info",), unit="%", min_value=50, max_value=150, step=50,
+          category="config"),
+    Point("light_timer", "Minuterie", "number", "u32_w", "light_timer",
+          ("info",), unit="min", min_value=0, max_value=1485, step=15,
+          icon="mdi:timer-outline"),
+    Point("color", "Ambiance", "sensor", "s128_w", "x3_color", ("info",),
+          kind="text", icon="mdi:palette"),
+    *_common(),
+)
+
+VIGIWATT_POINTS: tuple[Point, ...] = (
+    Point("power", "Puissance", "sensor", "u32_r", "watt_ind", ("value",),
+          unit="W", device_class="power", state_class="measurement"),
+    Point("current", "Courant", "sensor", "u16_r", "amp", ("value",),
+          divisor=10, unit="A", device_class="current",
+          state_class="measurement", precision=1),
+    Point("voltage", "Tension", "sensor", "u8_r", "volt", ("value",), unit="V",
+          device_class="voltage", state_class="measurement"),
+    Point("frequency", "Fréquence", "sensor", "u8_r", "freq", ("value",),
+          unit="Hz", device_class="frequency", state_class="measurement"),
+    Point("power_factor", "Facteur de puissance", "sensor", "u8_r", "pf",
+          ("value",), unit="%", device_class="power_factor",
+          state_class="measurement"),
+    Point("meter_sn", "N° compteur", "sensor", "u32_r", "meter_sn", ("info",),
+          kind="text", category="diagnostic"),
+    Point("meter_sw", "Firmware compteur", "sensor", "s33_r", "meter_sw",
+          ("info",), kind="text", category="diagnostic"),
+    *_common(firmware=False),
+)
+
+POINTS_BY_TYPE: dict[str, tuple[Point, ...]] = {
+    "phileox": PHILEO_POINTS,
+    "oxeox": OXEO_POINTS,
+    "zelix": ZELIA_POINTS,
+    "anteaox": ANTEAOX_POINTS,
+    "tild": TILD_POINTS,
+    "ziphox": OFIX_POINTS,
+    "daisyph": DAISYPH_POINTS,
+    "daisyox": DAISYOX_POINTS,
+    "anteam": ANTEAM_POINTS,
+    "anteavs": ANTEAVS_POINTS,
+    "lynx": LYNX_POINTS,
+    "x312": VIGIBRIO_POINTS,
+    "vigiwatt": VIGIWATT_POINTS,
+}
+
+# ---------------------------------------------------------------------------
+# Generic catalogue by field name (CCEI capabilities.py, adapted): used for
+# modules without a table (e.g. Tildrc). The real dtype/qualifier come from
+# the received topic. Read-only; anything else becomes a raw sensor.
+# ---------------------------------------------------------------------------
+GENERIC_FIELDS: dict[str, Point] = {
+    "value_temp": Point("value_temp", "Température", "sensor", "", "value_temp",
+                        kind="auto_temp", filter_sentinel=True, unit="°C",
+                        device_class="temperature", state_class="measurement",
+                        precision=1),
+    "value_ph": Point("value_ph", "pH", "sensor", "", "value_ph", divisor=100,
+                      filter_sentinel=True, device_class="ph",
+                      state_class="measurement", precision=2),
+    "value_orp": Point("value_orp", "Redox (ORP)", "sensor", "", "value_orp",
+                       filter_sentinel=True, unit="mV", device_class="voltage",
+                       state_class="measurement"),
+    "consigne_ph": Point("consigne_ph", "Consigne pH", "sensor", "",
+                         "consigne_ph", divisor=100, filter_sentinel=True,
+                         precision=2),
+    "consigne_orp": Point("consigne_orp", "Consigne redox", "sensor", "",
+                          "consigne_orp", filter_sentinel=True, unit="mV"),
+    "vol_24h_inject": Point("vol_24h_inject", "Injecté aujourd'hui", "sensor",
+                            "", "vol_24h_inject", divisor=100, unit="L",
+                            device_class="volume", state_class="total_increasing"),
+    "vol_tot_inject": Point("vol_tot_inject", "Injecté total", "sensor", "",
+                            "vol_tot_inject", divisor=100, unit="L",
+                            device_class="volume", state_class="total_increasing"),
+    "flow_on": Point("flow_on", "Débit", "binary_sensor", "", "flow_on",
+                     device_class="moving"),
+    "inject_on": Point("inject_on", "Injection", "binary_sensor", "",
+                       "inject_on", device_class="running"),
+    "filt_state": Point("filt_state", "Filtration", "binary_sensor", "",
+                        "filt_state", device_class="running"),
+    "light_state": Point("light_state", "Éclairage", "binary_sensor", "",
+                         "light_state", device_class="light"),
+    "rssi": Point("rssi", "Signal", "sensor", "", "rssi", unit="dBm",
+                  device_class="signal_strength", state_class="measurement",
+                  category="diagnostic"),
+    "sw_vers": Point("sw_vers", "Firmware", "sensor", "", "sw_vers", kind="text",
+                     category="diagnostic"),
+    "hw_vers": Point("hw_vers", "Version matérielle", "sensor", "", "hw_vers",
+                     kind="text", category="diagnostic"),
+    "serial_num": Point("serial_num", "Numéro de série", "sensor", "",
+                        "serial_num", kind="text", category="diagnostic"),
+    "error": Point("error", "Registre d'erreur", "sensor", "", "error",
+                   kind="error_bits", category="diagnostic"),
+}
+
+
+def generic_point(path: str) -> Point | None:
+    """Typed read-only point for a received path of an unmapped module."""
+    dtype, name, qualifier = path.split("/")
+    template = GENERIC_FIELDS.get(name)
+    if template is None:
+        return None
+    return replace(template, dtype=dtype, qualifiers=(qualifier,))
+
+
+def has_tank(module_type: str) -> bool:
+    """Dosing modules exposing both the tank size and the total injected volume."""
+    keys = {p.key for p in POINTS_BY_TYPE.get(module_type, ())}
+    return {"vol_bac", "vol_total"} <= keys
+
+
+def points_for(module_type: str, platform: str) -> list[Point]:
+    """Known points of a module type for one platform."""
+    return [p for p in POINTS_BY_TYPE.get(module_type, ()) if p.platform == platform]
+
+
+def is_known_type(module_type: str) -> bool:
+    return module_type in POINTS_BY_TYPE

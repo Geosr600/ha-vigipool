@@ -1,0 +1,51 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Vigipool Local",
+        "description": "How should the Vigipool centrale (the device connected to Wi-Fi) be found?",
+        "menu_options": {
+          "scan": "Search the network automatically",
+          "manual": "Enter the IP address"
+        }
+      },
+      "scan": {
+        "title": "Automatic search",
+        "description": "Networks to scan (open MQTT port, then Vigipool check). Defaults to Home Assistant's own networks. If the centrale sits on another VLAN, add it, e.g. `192.168.20.0/24`. Separate several networks with commas, /22 at most each.",
+        "data": {
+          "networks": "Networks",
+          "port": "MQTT port"
+        }
+      },
+      "pick": {
+        "title": "Centrales found",
+        "description": "{count} Vigipool centrale(s) found. Pick the one to add.",
+        "data": {
+          "centrale": "Centrale"
+        }
+      },
+      "manual": {
+        "title": "Vigipool centrale",
+        "description": "IP address of the Vigipool device acting as the \"centrale\". Its embedded MQTT broker relays all paired modules.",
+        "data": {
+          "host": "Host / IP address",
+          "port": "MQTT port"
+        }
+      },
+      "confirm": {
+        "title": "Modules found",
+        "description": "These modules were found on the broker:\n\n{modules}\n\nModules that appear later are added automatically."
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot reach the MQTT broker at this address.",
+      "no_modules": "Connected, but no Vigipool module published anything within 6 s. Check the device is the centrale and try again.",
+      "no_centrale": "No Vigipool centrale found on these networks. Check the VLAN, or enter the IP address.",
+      "invalid_network": "Invalid network. Example: 192.168.20.0/24",
+      "network_too_large": "Network too large (/22 at most, i.e. 1024 addresses)."
+    },
+    "abort": {
+      "already_configured": "This centrale is already configured."
+    }
+  }
+}

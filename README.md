@@ -12,9 +12,9 @@ Dans l'univers Vigipool, un seul appareil est connecté au Wi-Fi : la **centrale
 
 | Module | Préfixe MQTT | Prise en charge |
 |---|---|---|
-| Phileo VP (régulation pH) | `phileox` | pH, consigne, pompe, débit, volumes injectés, bidon, dose max, défauts, modes spa/hivernage |
-| Zelia VP (électrolyseur) | `zelix` | température, production, mode, choc, puissance, durées, dureté de l'eau, conductivité, courant/tension, défauts |
-| Antea OX (sonde redox) | `anteaox` | ORP, débit, hivernage, calibration, date de mise en service, défauts |
+| Phileo VP (régulation pH) | `phileox` | pH, consigne, pompe, débit, volumes injectés, bidon, dose max, défauts, modes spa/hivernage, calibration, dates de mise en service, liaison cloud |
+| Zelia VP (électrolyseur) | `zelix` | température, production, mode, choc, puissance, durées, dureté de l'eau, conductivité, courant/tension, défauts, type de cellule, liaison cloud |
+| Antea OX (sonde redox) | `anteaox` | ORP, débit, hivernage, calibration, date de mise en service, défauts, liaison cloud |
 | Oxeo VP (chlore liquide) | `oxeox` | ORP, consigne, pompe, volumes, défauts |
 | Tild VP | `tild` | température, filtration, auxiliaire, éclairage |
 | Ofix VP | `ziphox` | pH, ORP, température, débit |

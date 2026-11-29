@@ -11,12 +11,14 @@ from typing import Any
 
 import paho.mqtt.client as mqtt
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_time_interval
 
 from .const import (
     AVAILABILITY_CHECK_INTERVAL,
     DISCONNECT_GRACE,
+    DOMAIN,
     MODULE_MODELS,
     MQTT_KEEPALIVE,
     SIGNAL_AVAILABILITY,
@@ -27,6 +29,10 @@ from .const import (
 from .protocol import build_topic, parse_prefix, parse_topic
 
 _LOGGER = logging.getLogger(__name__)
+
+
+SW_VERS_PATH = "u16_r/sw_vers/info"
+HW_VERS_PATH = "u8_r/hw_vers/info"
 
 
 @dataclass
@@ -42,6 +48,14 @@ class Module:
     @property
     def model(self) -> str:
         return MODULE_MODELS.get(self.module_type, self.module_type)
+
+    @property
+    def sw_version(self) -> str | None:
+        return (self.values.get(SW_VERS_PATH) or "").strip() or None
+
+    @property
+    def hw_version(self) -> str | None:
+        return (self.values.get(HW_VERS_PATH) or "").strip() or None
 
     @property
     def mac_formatted(self) -> str:
@@ -151,7 +165,10 @@ class VigipoolHub:
                 self.hass, SIGNAL_NEW_MODULE.format(entry_id=self.entry_id), module
             )
         is_new_path = parsed.path not in module.values
+        changed = module.values.get(parsed.path) != payload
         module.values[parsed.path] = payload
+        if changed and parsed.path in (SW_VERS_PATH, HW_VERS_PATH):
+            self._update_device_versions(module)
         module.updated[parsed.path] = time.monotonic()
         if is_new_path:
             async_dispatcher_send(
@@ -161,6 +178,15 @@ class VigipoolHub:
         async_dispatcher_send(
             self.hass, SIGNAL_UPDATE.format(entry_id=self.entry_id, prefix=parsed.prefix)
         )
+
+    def _update_device_versions(self, module: Module) -> None:
+        """Mirror firmware / hardware versions on an already registered device."""
+        registry = dr.async_get(self.hass)
+        device = registry.async_get_device(identifiers={(DOMAIN, module.prefix)})
+        if device is not None:
+            registry.async_update_device(
+                device.id, sw_version=module.sw_version, hw_version=module.hw_version
+            )
 
     # ---------------------------------------------------------------- API
     @property

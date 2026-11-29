@@ -33,6 +33,8 @@ def device_info(hub: VigipoolHub, module: Module) -> DeviceInfo:
         model=module.model,
         name=module.model,
         serial_number=module.mac,
+        sw_version=module.sw_version,
+        hw_version=module.hw_version,
     )
 
 

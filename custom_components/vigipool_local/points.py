@@ -70,6 +70,40 @@ class Point:
 
 
 # ---------------------------------------------------------------------------
+# Common diagnostics shared by every module
+# ---------------------------------------------------------------------------
+def _common(*, rssi: bool = True, firmware: bool = True) -> tuple[Point, ...]:
+    pts: list[Point] = []
+    if rssi:
+        pts.append(Point("rssi", "Signal", "sensor", "i8_r", "rssi", ("info",),
+                         unit="dBm", device_class="signal_strength",
+                         state_class="measurement", category="diagnostic"))
+    if firmware:
+        pts.append(Point("sw_vers", "Firmware", "sensor", "u16_r", "sw_vers",
+                         ("info",), kind="text", category="diagnostic"))
+    pts.append(Point("serial_num", "Numéro de série", "sensor", "s33_r",
+                     "serial_num", ("info",), kind="text", category="diagnostic",
+                     enabled_default=False))
+    return tuple(pts)
+
+
+# Seen on live Phileo VP / Zelia VP / Antea OX units (not in CCEI's templates
+# for the other modules, so kept out of _common).
+_HW_VERS = Point("hw_vers", "Version matérielle", "sensor", "u8_r", "hw_vers",
+                 ("info",), kind="text", category="diagnostic")
+_SERIAL = Point("serial_num", "Numéro de série", "sensor", "s33_r", "serial_num",
+                ("info",), kind="text", category="diagnostic",
+                enabled_default=False)
+# 1 while the module is linked to the Vigipool cloud server.
+_SERVER_ON = Point("server_on", "Cloud Vigipool", "binary_sensor", "u8_r",
+                   "server_on", ("info",), device_class="connectivity",
+                   category="diagnostic")
+# Unix date stored by the module (same value as the probe date on a Phileo).
+_DATE_MES = Point("commissioning_date", "Mise en service", "sensor", "u32_w",
+                  "date_mes", ("info",), kind="timestamp",
+                  device_class="timestamp", category="diagnostic")
+
+# ---------------------------------------------------------------------------
 # Phileo VP (pH regulation) — prefix "phileox_"
 # ---------------------------------------------------------------------------
 PHILEO_POINTS: tuple[Point, ...] = (
@@ -113,6 +147,18 @@ PHILEO_POINTS: tuple[Point, ...] = (
           category="diagnostic"),
     Point("sw_vers", "Firmware", "sensor", "u16_r", "sw_vers", ("info",),
           kind="text", category="diagnostic"),
+    # Probe calibration. The pH offset is read-only: its raw scale is not
+    # confirmed, and a wrong write would skew acid dosing.
+    Point("ph_calibration_target", "Cible de calibration pH", "number", "u16_w",
+          "ph_calibration_target", ("info",), divisor=100, filter_sentinel=True,
+          min_value=4, max_value=10, step=0.01, category="config",
+          enabled_default=False),
+    Point("ph_adjust", "Correction pH (brut)", "sensor", "i8_w", "ph_adjust",
+          ("info",), category="diagnostic", precision=0, enabled_default=False),
+    Point("probe_date", "Mise en service de la sonde", "sensor", "u32_w",
+          "date_mes_ph", ("info", "value"), kind="timestamp",
+          device_class="timestamp", category="diagnostic"),
+    _DATE_MES, _SERVER_ON, _HW_VERS, _SERIAL,
 )
 
 # ---------------------------------------------------------------------------
@@ -231,25 +277,23 @@ ZELIA_POINTS: tuple[Point, ...] = (
           category="diagnostic"),
     Point("sw_vers", "Firmware", "sensor", "u16_r", "sw_vers", ("info",),
           kind="text", category="diagnostic"),
+    Point("cell_type", "Type de cellule (code)", "sensor", "u8_r", "cell_type",
+          ("value",), category="diagnostic", precision=0, enabled_default=False),
+    # Raw, read-only: units/scales of these settings are not confirmed.
+    Point("temp_adjust", "Correction température (brut)", "sensor", "i8_w",
+          "temp_adjust", ("info",), category="diagnostic", precision=0,
+          enabled_default=False),
+    Point("temp_accuracy", "Précision température (code)", "sensor", "u8_w",
+          "temp_accuracy", ("info",), category="diagnostic", precision=0,
+          enabled_default=False),
+    Point("refresh", "Intervalle de rafraîchissement (brut)", "sensor", "u16_w",
+          "refresh", ("info",), category="diagnostic", precision=0,
+          enabled_default=False),
+    # Module feeding the ORP of the "Régulé" mode ("+" = any module)
+    Point("source_orp", "Source redox", "sensor", "s44_w", "source_orp",
+          ("info",), kind="text", category="diagnostic", enabled_default=False),
+    _DATE_MES, _SERVER_ON, _HW_VERS, _SERIAL,
 )
-
-# ---------------------------------------------------------------------------
-# Common diagnostics shared by every module
-# ---------------------------------------------------------------------------
-def _common(*, rssi: bool = True, firmware: bool = True) -> tuple[Point, ...]:
-    pts: list[Point] = []
-    if rssi:
-        pts.append(Point("rssi", "Signal", "sensor", "i8_r", "rssi", ("info",),
-                         unit="dBm", device_class="signal_strength",
-                         state_class="measurement", category="diagnostic"))
-    if firmware:
-        pts.append(Point("sw_vers", "Firmware", "sensor", "u16_r", "sw_vers",
-                         ("info",), kind="text", category="diagnostic"))
-    pts.append(Point("serial_num", "Numéro de série", "sensor", "s33_r",
-                     "serial_num", ("info",), kind="text", category="diagnostic",
-                     enabled_default=False))
-    return tuple(pts)
-
 
 # ---------------------------------------------------------------------------
 # Antea OX (ORP transmitter feeding the Zelia) — prefix "anteaox_"
@@ -280,6 +324,9 @@ ANTEAOX_POINTS: tuple[Point, ...] = (
           on_if_gt=0, on_value=None, device_class="problem"),
     Point("error", "Registre d'erreur", "sensor", "u32_r", "error", ("info",),
           kind="error_bits", category="diagnostic"),
+    Point("priority", "Priorité (code)", "sensor", "u8_w", "priority", ("info",),
+          category="diagnostic", precision=0, enabled_default=False),
+    _SERVER_ON, _HW_VERS,
     *_common(),
 )
 

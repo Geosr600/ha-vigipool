@@ -168,6 +168,65 @@ async def test_phileo_zelia_and_unknown_module(hass: HomeAssistant) -> None:
         assert await hass.config_entries.async_unload(entry.entry_id)
 
 
+async def test_extra_points_and_device_versions(hass: HomeAssistant) -> None:
+    """Calibration, dates, cloud link and versions seen on the live units."""
+    from homeassistant.helpers import device_registry as dr
+
+    entry, hub = await _setup(hass)
+    zelia = "zelix_8C4B14821190"
+    _feed(hub, [
+        f"{PHILEO}/u16_r/value_ph/value/reported 728",
+        f"{PHILEO}/u16_w/ph_calibration_target/info/reported 686",
+        f"{PHILEO}/i8_w/ph_adjust/info/reported -3",
+        f"{PHILEO}/u32_w/date_mes_ph/info/reported 1769063252",
+        f"{PHILEO}/u32_w/date_mes/info/reported 1769063252",
+        f"{PHILEO}/u8_r/server_on/info/reported 1",
+        f"{PHILEO}/u8_r/hw_vers/info/reported 1",
+        f"{PHILEO}/u16_r/sw_vers/info/reported 1328",
+        f"{ANTEAOX}/u8_w/priority/info/reported 0",
+        f"{ANTEAOX}/u8_r/server_on/info/reported 0",
+    ])
+    _feed(hub, FIXTURE.read_text().splitlines())
+    await hass.async_block_till_done()
+
+    reg = er.async_get(hass)
+    # Calibration / raw settings exist but are disabled by default
+    for platform, prefix, key in (
+        ("number", PHILEO, "ph_calibration_target"),
+        ("sensor", PHILEO, "ph_adjust"),
+        ("sensor", zelia, "cell_type"),
+        ("sensor", zelia, "temp_adjust"),
+        ("sensor", zelia, "temp_accuracy"),
+        ("sensor", zelia, "refresh"),
+        ("sensor", zelia, "source_orp"),
+        ("sensor", ANTEAOX, "priority"),
+    ):
+        ent = reg.async_get(_eid(hass, platform, prefix, key))
+        assert ent is not None and ent.disabled_by is not None, key
+
+    assert hass.states.get(_eid(hass, "sensor", PHILEO, "probe_date")).state.startswith("2026-01-22")
+    assert hass.states.get(
+        _eid(hass, "sensor", PHILEO, "commissioning_date")
+    ).state.startswith("2026-01-22")
+    assert hass.states.get(_eid(hass, "sensor", zelia, "commissioning_date")).state.startswith("2026-04-15")
+    assert hass.states.get(_eid(hass, "binary_sensor", PHILEO, "server_on")).state == "on"
+    assert hass.states.get(_eid(hass, "binary_sensor", ANTEAOX, "server_on")).state == "off"
+    assert hass.states.get(_eid(hass, "sensor", PHILEO, "hw_vers")).state == "1"
+
+    devices = dr.async_get(hass)
+    phileo_dev = devices.async_get_device(identifiers={(DOMAIN, PHILEO)})
+    assert phileo_dev.sw_version == "1328" and phileo_dev.hw_version == "1"
+    assert devices.async_get_device(identifiers={(DOMAIN, zelia)}).sw_version == "832"
+
+    # A firmware update is mirrored on the existing device
+    _feed(hub, [f"{PHILEO}/u16_r/sw_vers/info/reported 1330"])
+    await hass.async_block_till_done()
+    assert devices.async_get_device(identifiers={(DOMAIN, PHILEO)}).sw_version == "1330"
+
+    with patch("custom_components.vigipool_local.hub.VigipoolHub.async_stop", AsyncMock()):
+        assert await hass.config_entries.async_unload(entry.entry_id)
+
+
 async def test_config_flow_manual(hass: HomeAssistant) -> None:
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}

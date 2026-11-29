@@ -29,6 +29,16 @@ Seuls Phileo VP, Zelia VP et Antea OX ont été vérifiés sur du matériel rée
 
 ## Installation (HACS)
 
+**En un clic** (ouvre votre Home Assistant) :
+
+[![Ouvrir dans HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Geosr600&repository=ha-vigipool&category=integration)
+
+Puis, après le redémarrage :
+
+[![Ajouter l'intégration](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=vigipool_local)
+
+**Ou à la main :**
+
 1. HACS → ⋮ → *Dépôts personnalisés* → `https://github.com/Geosr600/ha-vigipool`, catégorie **Intégration**.
 2. Installer **Vigipool Local**, redémarrer Home Assistant.
 3. *Paramètres → Appareils et services → Ajouter une intégration → Vigipool Local*.

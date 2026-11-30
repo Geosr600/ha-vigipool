@@ -251,10 +251,19 @@ async def test_config_flow_manual(hass: HomeAssistant) -> None:
     assert result["step_id"] == "confirm"
     assert "Phileo VP" in result["description_placeholders"]["modules"]
 
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["step_id"] == "entities"
+    field = next(str(k) for k in result["data_schema"].schema)
+    assert field.startswith("Phileo VP")
+
     with patch("custom_components.vigipool_local.async_setup_entry", return_value=True):
-        result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {field: ["ph", "ph_setpoint"]}
+        )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"] == {"host": "192.0.2.10", "port": 1883}
+    excluded = result["result"].options["excluded"]
+    assert f"{PHILEO}_ph" not in excluded and f"{PHILEO}_vol_24h" in excluded
 
 
 async def test_config_flow_scan(hass: HomeAssistant) -> None:
@@ -285,11 +294,15 @@ async def test_config_flow_scan(hass: HomeAssistant) -> None:
         )
     assert result["step_id"] == "pick"
 
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"centrale": "192.168.20.98"}
+    )
+    assert result["step_id"] == "entities"
+    defaults = {str(k): k.default() for k in result["data_schema"].schema}
     with patch("custom_components.vigipool_local.async_setup_entry", return_value=True):
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {"centrale": "192.168.20.98"}
-        )
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], defaults)
     assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["result"].options["excluded"] == []
     assert result["data"] == {"host": "192.168.20.98", "port": 1883}
     assert "Zelia VP" in result["title"]
 
@@ -363,3 +376,104 @@ async def test_tank_tracking_and_translation_keys(hass: HomeAssistant) -> None:
 
     with patch("custom_components.vigipool_local.hub.VigipoolHub.async_stop", AsyncMock()):
         assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+TILD = "tild_B8D61A440B70"
+ANTEAM = "anteam_90380CABBD94"
+
+
+async def test_tild_filtration_aux_and_light(hass: HomeAssistant) -> None:
+    entry, hub = await _setup(hass)
+    _feed(hub, [
+        f"{TILD}/u16_r/value_temp/value/reported 112",
+        f"{TILD}/u8_w/filt_state/info/reported 0",
+        f"{TILD}/u16_w/aux_conf/info/reported 6",  # slaved + priority, off
+        f"{TILD}/u8_w/aux_type/info/reported 3",
+        f"{TILD}/u8_w/light_state/info/reported 0",
+        f"{TILD}/u8_w/light_code/info/reported 17",
+    ])
+    await hass.async_block_till_done()
+
+    filt = _eid(hass, "switch", TILD, "filtration")
+    # No flow_on yet: falls back to filt_state
+    assert hass.states.get(filt).state == "off"
+    # Programmed winter circulation: pump runs, nothing forced
+    _feed(hub, [f"{TILD}/u8_r/flow_on/value/reported 1"])
+    await hass.async_block_till_done()
+    assert hass.states.get(filt).state == "on"
+
+    aux = _eid(hass, "switch", TILD, "auxiliary")
+    state = hass.states.get(aux)
+    assert state.state == "off"  # bit 0 clear even though aux_conf = 6
+    assert state.attributes["friendly_name"].endswith("Auxiliaire (Traitement)")
+
+    sent = []
+
+    async def fake_publish(prefix, dtype, name, qualifier, raw, optimistic_paths=()):
+        sent.append((dtype, name, qualifier, raw))
+
+    with patch.object(hub, "async_publish", side_effect=fake_publish):
+        await hass.services.async_call("switch", "turn_on", {"entity_id": aux}, blocking=True)
+        await hass.services.async_call("switch", "turn_on", {"entity_id": filt}, blocking=True)
+        sel = _eid(hass, "select", TILD, "light_code")
+        assert hass.states.get(sel).state == "Séquence Arc-en-ciel"
+        await hass.services.async_call(
+            "select", "select_option", {"entity_id": sel, "option": "Lagon"}, blocking=True
+        )
+    # Other configuration bits preserved
+    assert ("u16_w", "aux_conf", "info", 7) in sent
+    assert ("u8_w", "filt_state", "info", 1) in sent
+    assert ("u8_w", "light_code", "info", 3) in sent
+
+
+async def test_tild_aux_unknown_value_is_not_written(hass: HomeAssistant) -> None:
+    from homeassistant.exceptions import HomeAssistantError
+
+    entry, hub = await _setup(hass)
+    _feed(hub, [f"{TILD}/u16_r/value_temp/value/reported 112"])
+    await hass.async_block_till_done()
+    aux = _eid(hass, "switch", TILD, "auxiliary")
+    with patch.object(hub, "async_publish", AsyncMock()) as pub, pytest.raises(HomeAssistantError):
+        await hass.services.async_call("switch", "turn_on", {"entity_id": aux}, blocking=True)
+    pub.assert_not_called()
+
+
+async def test_anteam_states_and_aux_label(hass: HomeAssistant) -> None:
+    entry, hub = await _setup(hass)
+    _feed(hub, [
+        f"{ANTEAM}/u8_w/aux1_type/info/reported 1",
+        f"{ANTEAM}/u8_w/aux1_mode/info/reported 2",
+        f"{ANTEAM}/u8_r/aux1_state/info/reported 1",
+        f"{ANTEAM}/u8_r/filt_state_m/info/reported 1",
+        f"{ANTEAM}/u8_r/light_state_m/info/reported 0",
+        f"{ANTEAM}/u8_w/light_code/info/reported 2",
+    ])
+    await hass.async_block_till_done()
+    mode = hass.states.get(_eid(hass, "select", ANTEAM, "aux1_mode"))
+    assert mode.state == "PROG"
+    assert mode.attributes["friendly_name"].endswith("Mode auxiliaire 1 (Traitement)")
+    assert hass.states.get(_eid(hass, "binary_sensor", ANTEAM, "aux1_state")).state == "on"
+    assert hass.states.get(_eid(hass, "binary_sensor", ANTEAM, "filt_state")).state == "on"
+    assert hass.states.get(_eid(hass, "binary_sensor", ANTEAM, "light_state")).state == "off"
+    assert hass.states.get(_eid(hass, "select", ANTEAM, "light_code")).state == "Bleu"
+
+
+async def test_options_flow_excludes_entities(hass: HomeAssistant) -> None:
+    entry, hub = await _setup(hass)
+    _feed(hub, [f"{TILD}/u16_r/value_temp/value/reported 112"])
+    await hass.async_block_till_done()
+    assert _eid(hass, "select", TILD, "light_speed") is not None
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["step_id"] == "init"
+    field = next(str(k) for k in result["data_schema"].schema)
+    with patch("custom_components.vigipool_local.hub.VigipoolHub.async_start", AsyncMock()), \
+         patch("custom_components.vigipool_local.hub.VigipoolHub.async_stop", AsyncMock()):
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {field: ["water_temp", "filtration", "light"]}
+        )
+        await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert f"{TILD}_light_speed" in entry.options["excluded"]
+    assert _eid(hass, "select", TILD, "light_speed") is None
+    assert _eid(hass, "sensor", TILD, "water_temp") is not None

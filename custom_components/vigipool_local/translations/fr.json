@@ -35,6 +35,10 @@
       "confirm": {
         "title": "Modules trouvés",
         "description": "Modules détectés sur le broker :\n\n{modules}\n\nLes modules qui apparaîtront plus tard seront ajoutés automatiquement."
+      },
+      "entities": {
+        "title": "Entités à créer",
+        "description": "Décochez, pour chaque module, les entités dont vous ne voulez pas. Modifiable ensuite via **Configurer** sur l'intégration. Les modules détectés plus tard reçoivent toutes leurs entités."
       }
     },
     "error": {
@@ -46,6 +50,17 @@
     },
     "abort": {
       "already_configured": "Cette centrale est déjà configurée."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Entités à créer",
+        "description": "Décochez les entités dont vous ne voulez pas. Elles sont supprimées à l'enregistrement (l'intégration se recharge). Le nom de chaque entité reste modifiable dans ses paramètres."
+      }
+    },
+    "abort": {
+      "no_modules": "Aucun module Vigipool connu n'a encore été vu. Attendez que la centrale publie, puis réessayez."
     }
   }
 }

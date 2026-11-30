@@ -12,6 +12,7 @@ from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import (
+    CONF_EXCLUDED,
     DOMAIN,
     MANUFACTURER,
     SIGNAL_AVAILABILITY,
@@ -97,6 +98,20 @@ class VigipoolPointEntity(VigipoolEntity):
         self._attr_entity_registry_enabled_default = point.enabled_default
         self._last_valid_raw: float | None = None
 
+    @callback
+    def _handle_update(self) -> None:
+        self._update_label()
+        super()._handle_update()
+
+    def _update_label(self) -> None:
+        """Append the configured type to the name, e.g. "Auxiliaire (Chauffage)"."""
+        p = self.point
+        if not p.label_paths:
+            return
+        raw = parse_number(self.hub.get_raw(self.module.prefix, p.label_paths))
+        label = None if raw is None else p.label_map.get(int(raw))
+        self._attr_name = f"{p.name} ({label})" if label else p.name
+
     def raw_text(self) -> str | None:
         return self.hub.get_raw(self.module.prefix, self.point.read_paths)
 
@@ -120,17 +135,36 @@ class VigipoolPointEntity(VigipoolEntity):
             return raw / self.point.divisor
         return int(raw) if float(raw).is_integer() else raw
 
+    def _optimistic_path(self) -> str:
+        """Read path to update optimistically: the one currently in use.
+
+        Never invents a path the module does not publish (a Tild VP without
+        flow_on must keep reading filt_state).
+        """
+        paths = self.point.read_paths
+        values = self.module.values
+        for path in paths:
+            if path in values:
+                return path
+        write = self.point.write_path_str
+        return write if write in paths else paths[0]
+
     async def async_write_raw(self, raw: int) -> None:
         dtype, name, qualifier = self.point.write_path
         await self.hub.async_publish(
             self.module.prefix, dtype, name, qualifier, raw,
-            optimistic_paths=self.point.read_paths,
+            optimistic_paths=(self._optimistic_path(),),
         )
         for x_dtype, x_name, x_qual, x_raw in self.point.extra_writes:
             await self.hub.async_publish(
                 self.module.prefix, x_dtype, x_name, x_qual, x_raw,
                 optimistic_paths=(f"{x_dtype}/{x_name}/{x_qual}",),
             )
+
+
+def excluded_ids(entry) -> set[str]:
+    """Unique ids the user chose not to create (options flow)."""
+    return set(entry.options.get(CONF_EXCLUDED, ()))
 
 
 def setup_point_platform(
@@ -142,13 +176,18 @@ def setup_point_platform(
 ) -> None:
     """Create entities for known modules now and for modules that appear later."""
     done: set[str] = set()
+    excluded = excluded_ids(entry)
 
     @callback
     def _add_module(module: Module) -> None:
         if module.prefix in done:
             return
         done.add(module.prefix)
-        entities = [entity_cls(hub, module, p) for p in points_for(module.module_type, platform)]
+        entities = [
+            entity_cls(hub, module, p)
+            for p in points_for(module.module_type, platform)
+            if f"{module.prefix}_{p.key}" not in excluded
+        ]
         if entities:
             async_add_entities(entities)
 

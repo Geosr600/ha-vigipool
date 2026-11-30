@@ -8,6 +8,8 @@ MANUFACTURER = "CCEI / Vigipool"
 CONF_HOST = "host"
 CONF_PORT = "port"
 DEFAULT_PORT = 1883
+# Options: unique ids of the entities the user chose not to create.
+CONF_EXCLUDED = "excluded"
 
 PLATFORMS = ["sensor", "binary_sensor", "number", "switch", "select", "light", "button"]
 

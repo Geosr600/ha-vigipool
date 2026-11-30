@@ -9,8 +9,9 @@ from __future__ import annotations
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 
-from .const import CONF_HOST, CONF_PORT, DEFAULT_PORT, PLATFORMS
+from .const import CONF_EXCLUDED, CONF_HOST, CONF_PORT, DEFAULT_PORT, PLATFORMS
 from .hub import VigipoolHub
 
 type VigipoolConfigEntry = ConfigEntry[VigipoolHub]
@@ -21,9 +22,26 @@ async def async_setup_entry(hass: HomeAssistant, entry: VigipoolConfigEntry) -> 
         hass, entry.entry_id, entry.data[CONF_HOST], entry.data.get(CONF_PORT, DEFAULT_PORT)
     )
     entry.runtime_data = hub
+    _remove_excluded(hass, entry)
     await hub.async_start()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     return True
+
+
+def _remove_excluded(hass: HomeAssistant, entry: VigipoolConfigEntry) -> None:
+    """Drop from the registry the entities the user unticked."""
+    excluded = set(entry.options.get(CONF_EXCLUDED, ()))
+    if not excluded:
+        return
+    registry = er.async_get(hass)
+    for reg in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if reg.unique_id in excluded:
+            registry.async_remove(reg.entity_id)
+
+
+async def _async_options_updated(hass: HomeAssistant, entry: VigipoolConfigEntry) -> None:
+    await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: VigipoolConfigEntry) -> bool:

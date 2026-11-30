@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0
+- Tild VP : l'interrupteur « Filtration » suit désormais l'état réel de la pompe (`flow_on`), y compris pendant un brassage programmé ou hors-gel ; la commande reste envoyée sur `filt_state`. Nouveau capteur de diagnostic « Forçage filtration (code) ».
+- Tild VP : l'interrupteur « Auxiliaire » ne modifie plus que le bit marche/arrêt de `aux_conf` — les autres réglages (asservissement à la filtration, priorité, consignes) étaient écrasés auparavant. Nouveaux capteurs « État auxiliaire » et « Type d'auxiliaire ».
+- Tild VP et Antea M : choix de la couleur ou de la séquence d'éclairage, de l'intensité et de la vitesse des séquences.
+- Antea M : états réels de la filtration, de l'éclairage et des auxiliaires 1 et 2 ; type de l'auxiliaire 1.
+- Les entités d'auxiliaire prennent le type configuré dans leur nom, par ex. « Mode auxiliaire 1 (Traitement) ».
+- Choix des entités à créer pendant l'installation, puis via **Configurer** sur l'intégration.
+
 ## 0.5.0
 - Phileo VP : cible de calibration pH, correction pH (lecture seule, valeur brute), date de mise en service de la sonde.
 - Zelia VP : type de cellule, correction et précision de la température, intervalle de rafraîchissement, source redox (lecture seule, valeurs brutes).

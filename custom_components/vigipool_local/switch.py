@@ -11,6 +11,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .entity import VigipoolPointEntity, setup_point_platform
+from .protocol import parse_number
 
 
 async def async_setup_entry(
@@ -22,16 +23,34 @@ async def async_setup_entry(
 class VigipoolSwitch(VigipoolPointEntity, SwitchEntity):
     def _refresh(self) -> None:
         raw = self.raw_number()
-        self._attr_is_on = None if raw is None else raw >= 1
+        if raw is None:
+            self._attr_is_on = None
+        elif self.point.bit is not None:
+            self._attr_is_on = bool(int(raw) & (1 << self.point.bit))
+        else:
+            self._attr_is_on = raw >= 1
 
-    async def _write(self, raw: int) -> None:
+    async def _write(self, on: bool) -> None:
+        bit = self.point.bit
+        if bit is None:
+            raw = 1 if on else 0
+        else:
+            # Bit field: change one bit, keep the rest of the configuration.
+            current = self.hub.get_raw(self.module.prefix, (self.point.write_path_str,))
+            value = parse_number(current)
+            if value is None:
+                raise HomeAssistantError(
+                    f"{self.point.mqtt_name}: valeur actuelle inconnue, commande annulée "
+                    "pour ne pas écraser la configuration"
+                )
+            raw = int(value) | (1 << bit) if on else int(value) & ~(1 << bit)
         try:
             await self.async_write_raw(raw)
         except ConnectionError as err:
             raise HomeAssistantError(str(err)) from err
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        await self._write(1)
+        await self._write(True)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        await self._write(0)
+        await self._write(False)

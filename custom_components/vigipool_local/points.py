@@ -59,10 +59,24 @@ class Point:
     brightness: tuple[str, str, str] | None = None
     # Extra raw writes sent after the main one: (dtype, name, qualifier, raw)
     extra_writes: tuple[tuple[str, str, str, int], ...] = ()
+    # Full read paths ("dtype/name/qualifier"), by priority, when the state is
+    # read from another data point than the one written (Tild VP filtration:
+    # written on filt_state, actual pump state on flow_on).
+    state_paths: tuple[str, ...] = ()
+    # Dynamic name suffix: label of the raw value found on label_paths
+    # (e.g. the configured type of an auxiliary output).
+    label_paths: tuple[str, ...] = ()
+    label_map: dict[int, str] = field(default_factory=dict)
 
     @property
     def read_paths(self) -> tuple[str, ...]:
+        if self.state_paths:
+            return self.state_paths
         return tuple(f"{self.dtype}/{self.mqtt_name}/{q}" for q in self.qualifiers)
+
+    @property
+    def write_path_str(self) -> str:
+        return "/".join(self.write_path)
 
     @property
     def write_path(self) -> tuple[str, str, str]:
@@ -335,15 +349,76 @@ ANTEAOX_POINTS: tuple[Point, ...] = (
 # ---------------------------------------------------------------------------
 MODE_MAP = {0: "OFF", 1: "ON", 2: "PROG", 3: "AUTO"}
 
+# Lighting codes shared by Tild VP and Antea M (CCEI jeedom-vigipool,
+# vigipool_modal_light(_m).php): colours 0-11, sequences 16-22.
+LIGHT_CODE_MAP = {
+    0: "Blanc chaud", 1: "Blanc froid", 2: "Bleu", 3: "Lagon", 4: "Cyan",
+    5: "Violet", 6: "Magenta", 7: "Rose", 8: "Rouge", 9: "Orange", 10: "Vert",
+    11: "Favori", 16: "Séquence Dégradé", 17: "Séquence Arc-en-ciel",
+    18: "Séquence Parade", 19: "Séquence Techno", 20: "Séquence Horizon",
+    21: "Séquence Aléatoire", 22: "Séquence Magique",
+}
+LIGHT_BRIGHT_MAP = {0: "25 %", 1: "50 %", 2: "75 %", 3: "100 %"}
+LIGHT_SPEED_MAP = {0: "Lente", 1: "Normale", 2: "Rapide"}
+
+# Auxiliary output type (label used to name the auxiliary entities).
+TILD_AUX_TYPE_MAP = {1: "Aucun", 2: "Chauffage", 3: "Traitement",
+                     4: "Surpresseur", 6: "Régulation Orp"}
+ANTEAM_AUX1_TYPE_MAP = {1: "Traitement", 2: "Chauffage", 3: "Surpresseur",
+                        4: "Traitement Orp"}
+TILD_AUX_STATE_MAP = {0: "Arrêt", 1: "Asservi à la filtration",
+                      2: "Consigne de température atteinte",
+                      3: "Sous la température mini", 4: "Démarrage imminent",
+                      5: "Mesure redox incorrecte"}
+
+# State-only data points ("u8_r"): qualifier not documented, both tried.
+def _state(dtype: str, name: str) -> tuple[str, ...]:
+    return (f"{dtype}/{name}/value", f"{dtype}/{name}/info")
+
+
+def _light_settings() -> tuple[Point, ...]:
+    return (
+        Point("light_code", "Couleur / séquence", "select", "u8_w", "light_code",
+              ("info",), value_map=LIGHT_CODE_MAP, icon="mdi:palette"),
+        Point("light_bright", "Intensité de l'éclairage", "select", "u8_w",
+              "light_bright", ("info",), value_map=LIGHT_BRIGHT_MAP,
+              icon="mdi:brightness-6"),
+        Point("light_speed", "Vitesse des séquences", "select", "u8_w",
+              "light_speed", ("info",), value_map=LIGHT_SPEED_MAP,
+              icon="mdi:speedometer"),
+    )
+
+
+_TILD_AUX_TYPE = _state("u8_w", "aux_type")[::-1]  # written setting: info first
+
 TILD_POINTS: tuple[Point, ...] = (
     Point("water_temp", "Température de l'eau", "sensor", "u16_r", "value_temp",
           ("value",), divisor=10, filter_sentinel=True, unit="°C",
           device_class="temperature", state_class="measurement", precision=1),
+    # filt_state is the manual forcing command / cause register; the pump
+    # actually runs when flow_on = 1 (as shown by CCEI's Jeedom plugin).
+    # Falls back to filt_state if the box never publishes flow_on.
     Point("filtration", "Filtration", "switch", "u8_w", "filt_state", ("info",),
+          state_paths=(*_state("u8_r", "flow_on"), "u8_w/filt_state/info"),
           icon="mdi:pump"),
+    Point("filt_state", "Forçage filtration (code)", "sensor", "u8_w",
+          "filt_state", ("info",), category="diagnostic", precision=0),
+    # aux_conf is a bit field (bit 0 on/off, bit 1 slaved to filtration,
+    # bit 2 priority, ...): only bit 0 is switched, the others are kept.
     Point("auxiliary", "Auxiliaire", "switch", "u16_w", "aux_conf", ("info",),
-          icon="mdi:power-socket-eu"),
+          bit=0, icon="mdi:power-socket-eu",
+          label_paths=_TILD_AUX_TYPE, label_map=TILD_AUX_TYPE_MAP),
+    Point("aux_state", "État auxiliaire", "sensor", "u8_r", "aux_state",
+          ("value", "info"), kind="enum", value_map=TILD_AUX_STATE_MAP,
+          label_paths=_TILD_AUX_TYPE, label_map=TILD_AUX_TYPE_MAP),
+    Point("aux_type", "Type d'auxiliaire", "sensor", "u8_w", "aux_type",
+          ("info",), kind="enum", value_map={**TILD_AUX_TYPE_MAP, 5: "Auxiliaire"},
+          category="diagnostic"),
+    Point("aux_conf", "Configuration auxiliaire (brut)", "sensor", "u16_w",
+          "aux_conf", ("info",), category="diagnostic", precision=0,
+          enabled_default=False),
     Point("light", "Éclairage", "light", "u8_w", "light_state", ("info",)),
+    *_light_settings(),
     *_common(firmware=False),
 )
 
@@ -414,12 +489,32 @@ ANTEAM_POINTS: tuple[Point, ...] = (
           max_value=990, step=10, category="config", icon="mdi:target"),
     Point("filt_mode", "Mode filtration", "select", "u8_w", "filt_mode",
           ("info",), value_map=MODE_MAP, icon="mdi:pump"),
+    Point("filt_state", "Filtration", "binary_sensor", "u8_r", "filt_state_m",
+          state_paths=_state("u8_r", "filt_state_m"), on_if_gt=0,
+          on_value=None, device_class="running", icon="mdi:pump"),
     Point("light_mode", "Mode éclairage", "select", "u8_w", "light_mode",
           ("info",), value_map=MODE_MAP, icon="mdi:lightbulb"),
+    Point("light_state", "Éclairage", "binary_sensor", "u8_r", "light_state_m",
+          state_paths=_state("u8_r", "light_state_m"), on_if_gt=0,
+          on_value=None, device_class="light"),
+    *_light_settings(),
     Point("aux1_mode", "Mode auxiliaire 1", "select", "u8_w", "aux1_mode",
-          ("info",), value_map=MODE_MAP),
+          ("info",), value_map=MODE_MAP,
+          label_paths=_state("u8_w", "aux1_type")[::-1],
+          label_map=ANTEAM_AUX1_TYPE_MAP),
+    Point("aux1_state", "Auxiliaire 1", "binary_sensor", "u8_r", "aux1_state",
+          state_paths=_state("u8_r", "aux1_state"), on_if_gt=0, on_value=None,
+          device_class="running",
+          label_paths=_state("u8_w", "aux1_type")[::-1],
+          label_map=ANTEAM_AUX1_TYPE_MAP),
+    Point("aux1_type", "Type d'auxiliaire 1", "sensor", "u8_w", "aux1_type",
+          ("info",), kind="enum", value_map={0: "Auxiliaire", **ANTEAM_AUX1_TYPE_MAP},
+          category="diagnostic"),
     Point("aux2_mode", "Mode auxiliaire 2", "select", "u8_w", "aux2_mode",
           ("info",), value_map=MODE_MAP),
+    Point("aux2_state", "Auxiliaire 2", "binary_sensor", "u8_r", "aux2_state",
+          state_paths=_state("u8_r", "aux2_state"), on_if_gt=0, on_value=None,
+          device_class="running"),
     *_common(firmware=False),
 )
 

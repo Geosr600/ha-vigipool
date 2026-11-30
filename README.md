@@ -16,16 +16,16 @@ Dans l'univers Vigipool, un seul appareil est connecté au Wi-Fi : la **centrale
 | Zelia VP (électrolyseur) | `zelix` | température, production, mode, choc, puissance, durées, dureté de l'eau, conductivité, courant/tension, défauts, type de cellule, liaison cloud |
 | Antea OX (sonde redox) | `anteaox` | ORP, débit, hivernage, calibration, date de mise en service, défauts, liaison cloud |
 | Oxeo VP (chlore liquide) | `oxeox` | ORP, consigne, pompe, volumes, défauts |
-| Tild VP | `tild` | température, filtration, auxiliaire, éclairage |
+| Tild VP | `tild` | température, filtration (état réel de la pompe), auxiliaire (type, état), éclairage, couleur / séquence, intensité, vitesse |
 | Ofix VP | `ziphox` | pH, ORP, température, débit |
 | Daisy pH / Daisy OX | `daisyph` / `daisyox` | consignes, injection, volumes, bidon, dose max |
-| Antea M / Antea VS | `anteam` / `anteavs` | température, ORP, consigne, modes filtration/éclairage/aux, vitesse pompe |
+| Antea M / Antea VS | `anteam` / `anteavs` | température, ORP, consigne, modes et états filtration/éclairage/aux, couleur / séquence, type d'auxiliaire, vitesse pompe |
 | Lynx VP | `lynx` | injection, volumes |
 | VigiBrio | `x312` | projecteur (on/off, luminosité), vitesse, minuterie |
 | VigiW@tt | `vigiwatt` | puissance, courant, tension, fréquence, facteur de puissance |
 | Autre module (Tild RC…) | `<type>` | catalogue générique (température, pH, ORP, débit, signal…) + **capteurs bruts** pour le reste |
 
-Seuls Phileo VP, Zelia VP et Antea OX ont été vérifiés sur du matériel réel ; les autres tables viennent des modèles publiés par CCEI.
+Seuls Phileo VP, Zelia VP et Antea OX ont été vérifiés sur du matériel réel ; les autres tables viennent des modèles et du plugin Jeedom publiés par CCEI ([developer-ccei-pool](https://github.com/developer-ccei-pool)).
 
 ## Installation (HACS)
 
@@ -47,6 +47,8 @@ Puis, après le redémarrage :
    - **Saisie de l'adresse IP** de la centrale (IP fixe conseillée), port `1883`.
 
 Home Assistant doit pouvoir joindre `IP_centrale:1883` (attention aux règles inter-VLAN).
+
+Une dernière étape permet de décocher, module par module, les entités dont vous ne voulez pas. Ce choix reste modifiable via **Configurer** sur l'intégration ; le nom de chaque entité se change dans ses paramètres.
 
 ## Mise en service Vigipool (rappel)
 

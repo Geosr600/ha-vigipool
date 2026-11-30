@@ -35,6 +35,10 @@
       "confirm": {
         "title": "Modules found",
         "description": "These modules were found on the broker:\n\n{modules}\n\nModules that appear later are added automatically."
+      },
+      "entities": {
+        "title": "Entities to create",
+        "description": "Untick the entities you do not want for each module. You can change this later with **Configure** on the integration. Modules found later get all their entities."
       }
     },
     "error": {
@@ -46,6 +50,17 @@
     },
     "abort": {
       "already_configured": "This centrale is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Entities to create",
+        "description": "Untick the entities you do not want. Unticked entities are removed after saving (the integration reloads). Entity names can also be changed in each entity's settings."
+      }
+    },
+    "abort": {
+      "no_modules": "No Vigipool module with a known table has been seen yet. Wait for the centrale to publish, then try again."
     }
   }
 }

@@ -7,7 +7,13 @@ from typing import Any
 
 import voluptuous as vol
 from homeassistant.components import network
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlow,
+)
+from homeassistant.core import callback
 from homeassistant.helpers.selector import (
     SelectOptionDict,
     SelectSelector,
@@ -15,8 +21,16 @@ from homeassistant.helpers.selector import (
     SelectSelectorMode,
 )
 
-from .const import CONF_HOST, CONF_PORT, DEFAULT_PORT, DOMAIN, MODULE_MODELS
+from .const import (
+    CONF_EXCLUDED,
+    CONF_HOST,
+    CONF_PORT,
+    DEFAULT_PORT,
+    DOMAIN,
+    MODULE_MODELS,
+)
 from .hub import discover_modules
+from .points import POINTS_BY_TYPE
 from .protocol import parse_prefix
 from .scanner import parse_networks, scan
 
@@ -37,8 +51,69 @@ def _describe(prefixes: list[str]) -> str:
     return "\n".join(lines) or "- (aucun)"
 
 
+_PLATFORM_LABELS = {
+    "sensor": "capteur", "binary_sensor": "état", "number": "réglage",
+    "switch": "interrupteur", "select": "choix", "light": "lumière",
+}
+
+
+def _field(prefix: str) -> str:
+    """Readable form field per module, e.g. "Tild VP (0B70)"."""
+    return f"{_model(prefix)} ({prefix[-4:]})"
+
+
+def entity_schema(prefixes: list[str], excluded: set[str]) -> tuple[vol.Schema, dict[str, str]]:
+    """One multi-select per known module listing its entities.
+
+    Returns the schema and the field -> prefix mapping.
+    """
+    schema: dict[Any, Any] = {}
+    fields: dict[str, str] = {}
+    for prefix in sorted(prefixes):
+        module_type, _mac = parse_prefix(prefix) or (prefix, "")
+        pts = POINTS_BY_TYPE.get(module_type)
+        if not pts:
+            continue  # unmapped module: raw sensors only
+        options = [
+            SelectOptionDict(
+                value=p.key,
+                label=f"{p.name} ({_PLATFORM_LABELS.get(p.platform, p.platform)})"
+                + ("" if p.enabled_default else " — désactivée par défaut"),
+            )
+            for p in pts
+        ]
+        default = [p.key for p in pts if f"{prefix}_{p.key}" not in excluded]
+        name = _field(prefix)
+        fields[name] = prefix
+        schema[vol.Optional(name, default=default)] = SelectSelector(
+            SelectSelectorConfig(options=options, multiple=True, mode=SelectSelectorMode.LIST)
+        )
+    return vol.Schema(schema), fields
+
+
+def excluded_from_input(
+    user_input: dict[str, Any], fields: dict[str, str], keep: set[str]
+) -> list[str]:
+    """Unique ids left unticked; `keep` = exclusions of modules not shown."""
+    excluded = set(keep)
+    for name, prefix in fields.items():
+        module_type, _mac = parse_prefix(prefix) or (prefix, "")
+        chosen = set(user_input.get(name, []))
+        for p in POINTS_BY_TYPE.get(module_type, ()):
+            uid = f"{prefix}_{p.key}"
+            excluded.discard(uid)
+            if p.key not in chosen:
+                excluded.add(uid)
+    return sorted(excluded)
+
+
 class VigipoolConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
+        return VigipoolOptionsFlow()
 
     def __init__(self) -> None:
         self._data: dict[str, Any] = {}
@@ -113,7 +188,7 @@ class VigipoolConfigFlow(ConfigFlow, domain=DOMAIN):
             host = user_input[CONF_CENTRALE]
             self._data[CONF_HOST] = host
             self._found = self._centrales[host]
-            return await self._async_create()
+            return await self.async_step_entities()
 
         options = [
             SelectOptionDict(
@@ -165,14 +240,24 @@ class VigipoolConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def async_step_confirm(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
-            return await self._async_create()
+            return await self.async_step_entities()
         return self.async_show_form(
             step_id="confirm",
             description_placeholders={"modules": _describe(self._found)},
         )
 
+    # ---------------------------------------------------------- entities
+    async def async_step_entities(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        schema, fields = entity_schema(self._found, set())
+        if user_input is not None or not fields:
+            excluded = excluded_from_input(user_input or {}, fields, set()) if fields else []
+            return await self._async_create(excluded)
+        return self.async_show_form(step_id="entities", data_schema=schema)
+
     # ------------------------------------------------------------ common
-    async def _async_create(self) -> ConfigFlowResult:
+    async def _async_create(self, excluded: list[str] | None = None) -> ConfigFlowResult:
         host, port = self._data[CONF_HOST], self._data[CONF_PORT]
         await self.async_set_unique_id(f"{host}:{port}")
         self._abort_if_unique_id_configured()
@@ -180,4 +265,27 @@ class VigipoolConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_create_entry(
             title=f"Vigipool {host}" + (f" ({models})" if models else ""),
             data={CONF_HOST: host, CONF_PORT: port},
+            options={CONF_EXCLUDED: excluded or []},
         )
+
+
+class VigipoolOptionsFlow(OptionsFlow):
+    """Choose the entities to create for the modules seen on the broker."""
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        current = set(self.config_entry.options.get(CONF_EXCLUDED, ()))
+        hub = getattr(self.config_entry, "runtime_data", None)
+        prefixes = list(hub.modules) if hub is not None else []
+        schema, fields = entity_schema(prefixes, current)
+        if not fields:
+            return self.async_abort(reason="no_modules")
+        if user_input is not None:
+            shown = set(fields.values())
+            keep = {uid for uid in current if not any(uid.startswith(f"{p}_") for p in shown)}
+            return self.async_create_entry(
+                data={
+                    **self.config_entry.options,
+                    CONF_EXCLUDED: excluded_from_input(user_input, fields, keep),
+                }
+            )
+        return self.async_show_form(step_id="init", data_schema=schema)

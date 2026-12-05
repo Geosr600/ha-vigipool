@@ -403,6 +403,10 @@ TILD_POINTS: tuple[Point, ...] = (
           icon="mdi:pump"),
     Point("filt_state", "Forçage filtration (code)", "sensor", "u8_w",
           "filt_state", ("info",), category="diagnostic", precision=0),
+    # Pool cover contact wired to the Tild (1 = closed), u8_r in CCEI's
+    # Jeedom plugin. Stays "unknown" on boxes without a cover contact.
+    Point("cover", "Couverture fermée", "binary_sensor", "u8_r", "couv_on",
+          state_paths=_state("u8_r", "couv_on"), icon="mdi:pool"),
     # aux_conf is a bit field (bit 0 on/off, bit 1 slaved to filtration,
     # bit 2 priority, ...): only bit 0 is switched, the others are kept.
     Point("auxiliary", "Auxiliaire", "switch", "u16_w", "aux_conf", ("info",),

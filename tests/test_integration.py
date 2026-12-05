@@ -402,6 +402,15 @@ async def test_tild_filtration_aux_and_light(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
     assert hass.states.get(filt).state == "on"
 
+    cover = _eid(hass, "binary_sensor", TILD, "cover")
+    assert hass.states.get(cover).state == "unknown"  # no cover contact yet
+    _feed(hub, [f"{TILD}/u8_r/couv_on/value/reported 1"])
+    await hass.async_block_till_done()
+    assert hass.states.get(cover).state == "on"
+    _feed(hub, [f"{TILD}/u8_r/couv_on/value/reported 0"])
+    await hass.async_block_till_done()
+    assert hass.states.get(cover).state == "off"
+
     aux = _eid(hass, "switch", TILD, "auxiliary")
     state = hass.states.get(aux)
     assert state.state == "off"  # bit 0 clear even though aux_conf = 6

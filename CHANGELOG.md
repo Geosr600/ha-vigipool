@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.6.1
+- Tild VP : nouveau capteur « Couverture fermée » (`couv_on`), pour les coffrets reliés au contact du volet roulant.
+
 ## 0.6.0
 - Tild VP : l'interrupteur « Filtration » suit désormais l'état réel de la pompe (`flow_on`), y compris pendant un brassage programmé ou hors-gel ; la commande reste envoyée sur `filt_state`. Nouveau capteur de diagnostic « Forçage filtration (code) ».
 - Tild VP : l'interrupteur « Auxiliaire » ne modifie plus que le bit marche/arrêt de `aux_conf` — les autres réglages (asservissement à la filtration, priorité, consignes) étaient écrasés auparavant. Nouveaux capteurs « État auxiliaire » et « Type d'auxiliaire ».

@@ -16,7 +16,7 @@ Dans l'univers Vigipool, un seul appareil est connecté au Wi-Fi : la **centrale
 | Zelia VP (électrolyseur) | `zelix` | température, production, mode, choc, puissance, durées, dureté de l'eau, conductivité, courant/tension, défauts, type de cellule, liaison cloud |
 | Antea OX (sonde redox) | `anteaox` | ORP, débit, hivernage, calibration, date de mise en service, défauts, liaison cloud |
 | Oxeo VP (chlore liquide) | `oxeox` | ORP, consigne, pompe, volumes, défauts |
-| Tild VP | `tild` | température, filtration (état réel de la pompe), auxiliaire (type, état), éclairage, couleur / séquence, intensité, vitesse |
+| Tild VP | `tild` | température, filtration (état réel de la pompe), auxiliaire (type, état), couverture, éclairage, couleur / séquence, intensité, vitesse |
 | Ofix VP | `ziphox` | pH, ORP, température, débit |
 | Daisy pH / Daisy OX | `daisyph` / `daisyox` | consignes, injection, volumes, bidon, dose max |
 | Antea M / Antea VS | `anteam` / `anteavs` | température, ORP, consigne, modes et états filtration/éclairage/aux, couleur / séquence, type d'auxiliaire, vitesse pompe |

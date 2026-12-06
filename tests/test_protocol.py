@@ -208,3 +208,55 @@ def test_decode_flags():
     assert protocol.decode_flags(0, labels, {0: "pas A"}) == ["pas A"]
     assert protocol.decode_flags(3, labels) == ["A", "B"]
     assert protocol.decode_flags(4, labels) == ["bit 2"]
+
+
+# Frames captured on a live Tild VP (December 2026).
+FILT = "027F0100021C3C3C58FF010103101830385058"
+AUX = "027F000001304C7F0000013C50"
+LIGHT = "023E020A014C8841020A014C88"  # other layout, not handled
+
+
+def test_schedule_round_trip():
+    for frame in (FILT, AUX, "02830103022030304800010000", "01FF0000010060"):
+        assert protocol.encode_schedule(protocol.parse_schedule(frame)) == frame
+    assert protocol.parse_schedule(LIGHT) is None
+
+
+def test_update_schedule_changes_one_programme_only():
+    # Nothing given: same frame
+    assert protocol.update_schedule(FILT, 1) == FILT
+    # Enable programme 1, keep its days, slots, speed; programme 2 untouched
+    assert protocol.update_schedule(FILT, 1, enabled=True) == "02FF" + FILT[4:]
+    # Slots (HH:MM or HH:MM:SS, French keys accepted), speed, thermoregulation
+    out = protocol.update_schedule(
+        FILT, 2, speed="normal", thermoregulated=False,
+        slots=[{"start": "08:00", "end": "12:30:00"}, {"debut": "14:00", "fin": "24:00"}],
+    )
+    assert out == "027F0100021C3C3C58" + "FF000202" + "2032" + "3860"
+    # Days: Sunday = bit 0, Monday = bit 1 ... Saturday = bit 6; "enabled" kept
+    assert protocol.update_schedule(AUX, 2, days=["sat", "sun"]) == AUX[:14] + "41" + AUX[16:]
+    assert protocol.update_schedule(AUX, 1, days=["mon"], enabled=True)[2:4] == "82"
+    # An empty list removes every slot
+    assert protocol.update_schedule(AUX, 1, slots=[]) == "027F0000007F0000013C50"
+
+
+def test_update_schedule_refuses_what_it_cannot_write_safely():
+    import pytest
+    bad = [
+        dict(payload=LIGHT, program=1, enabled=True),      # unknown layout
+        dict(payload=None, program=1),
+        dict(payload=FILT + "00", program=1),              # trailing data
+        dict(payload=FILT, program=3),
+        dict(payload=FILT, program=1, days=["lundi"]),
+        dict(payload=FILT, program=1, speed="turbo"),
+        dict(payload=FILT, program=1, slots=[{"start": "08:10", "end": "09:00"}]),
+        dict(payload=FILT, program=1, slots=[{"start": "10:00", "end": "09:00"}]),
+        dict(payload=FILT, program=1, slots=[{"start": "10:00", "end": "24:15"}]),
+        dict(payload=FILT, program=1, slots=[{"start": "10:00"}]),
+        dict(payload=FILT, program=1, slots=[{"start": "01:00", "end": "02:00"}] * 4),
+        dict(payload=AUX, program=1, max_chars=20),
+    ]
+    for kwargs in bad:
+        payload, program = kwargs.pop("payload"), kwargs.pop("program")
+        with pytest.raises(ValueError):
+            protocol.update_schedule(payload, program, **kwargs)

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.0
+- Tild VP : les programmes hebdomadaires de filtration et d'auxiliaire se modifient depuis Home Assistant avec la nouvelle action `vigipool_local.set_schedule` : actif ou non, jours, créneaux (3 au maximum, par quarts d'heure), et pour la filtration vitesse et thermorégulation. Seul le programme visé change ; ce qui n'est pas précisé est conservé.
+- L'action refuse d'écrire si la trame actuelle n'est pas entièrement comprise (c'est le cas du programme d'éclairage, d'un autre format) ou si une valeur est invalide.
+- Format d'écriture repris des automatisations de [kalhimeo/ha-tild-vp](https://github.com/kalhimeo/ha-tild-vp), utilisées sur un Tild VP réel ; l'action elle-même n'a pas encore été essayée sur un coffret : retours bienvenus.
+
 ## 0.7.4
 - Phileo VP et Oxeo VP : « Injecté total » est lu en litres entiers (67 = 67 L). Il était divisé par 100 et affichait 0,67 L. Le suivi « Bidon restant » est recalé automatiquement sur la nouvelle échelle, sans perdre la date du dernier remplacement.
 - À savoir : le capteur passe d'un coup à une valeur cent fois plus grande ; les statistiques longue durée de Home Assistant comptent ce saut comme une injection le jour de la mise à jour. « Bidon restant » évolue désormais par pas de 1 L, la résolution du compteur du module.

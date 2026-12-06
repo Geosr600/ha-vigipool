@@ -62,5 +62,58 @@
     "abort": {
       "no_modules": "Aucun module Vigipool connu n'a encore été vu. Attendez que la centrale publie, puis réessayez."
     }
+  },
+  "services": {
+    "set_schedule": {
+      "name": "Définir un programme hebdomadaire",
+      "description": "Modifie un programme hebdomadaire du Tild VP (filtration ou auxiliaire). Les champs laissés vides gardent leur valeur actuelle.",
+      "fields": {
+        "program": {
+          "name": "Programme",
+          "description": "Numéro du programme à modifier (1 ou 2)."
+        },
+        "enabled": {
+          "name": "Actif",
+          "description": "Programme actif ou non."
+        },
+        "days": {
+          "name": "Jours",
+          "description": "Jours où le programme s'applique."
+        },
+        "slots": {
+          "name": "Créneaux",
+          "description": "Jusqu'à 3 créneaux avec start et end, par quarts d'heure (00:00 à 24:00). Une liste vide supprime tous les créneaux."
+        },
+        "speed": {
+          "name": "Vitesse",
+          "description": "Vitesse de la pompe pendant le programme (filtration seulement)."
+        },
+        "thermoregulated": {
+          "name": "Thermorégulé",
+          "description": "Durée de filtration adaptée à la température de l'eau (filtration seulement)."
+        }
+      }
+    }
+  },
+  "selector": {
+    "schedule_days": {
+      "options": {
+        "mon": "Lundi",
+        "tue": "Mardi",
+        "wed": "Mercredi",
+        "thu": "Jeudi",
+        "fri": "Vendredi",
+        "sat": "Samedi",
+        "sun": "Dimanche"
+      }
+    },
+    "schedule_speed": {
+      "options": {
+        "auto": "Automatique",
+        "eco": "Éco",
+        "normal": "Normal",
+        "boost": "Boost"
+      }
+    }
   }
 }

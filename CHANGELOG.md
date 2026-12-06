@@ -1,7 +1,7 @@
 # Changelog
 
-## 0.7.0b1
-Version bêta : les nouveautés Tild VP n'ont pas encore été testées sur un coffret réel. Retours bienvenus dans les issues.
+## 0.7.0
+Les nouveautés Tild VP n'ont pas encore été testées sur un coffret réel : retours bienvenus dans les issues.
 - Tild VP : `filt_state` est lu en `u16_w` (coffrets réels) comme en `u8_w` (modèles CCEI), et la commande part sur le type réellement publié. L'interrupteur « Filtration » pouvait auparavant envoyer sa commande sur un topic ignoré par le coffret.
 - Tild VP : le capteur « Statut filtration » décode les causes de marche (programme, marche continue, forçage par l'auxiliaire, interrupteur du coffret sur OFF…).
 - Tild VP : l'interrupteur « Auxiliaire » devient « Marche continue auxiliaire », ce que fait réellement le bit 0 de `aux_conf` ; capteur « Configuration auxiliaire » décodé.

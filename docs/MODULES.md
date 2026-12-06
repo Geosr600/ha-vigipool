@@ -1,0 +1,161 @@
+# Matériels et commandes
+
+État de la version 0.7.1. L'intégration gère 13 types de modules CCEI en MQTT local ; 9 acceptent des commandes, 4 sont en lecture seule.
+
+| Module | Préfixe MQTT | Rôle | Commandes | Vérification |
+| --- | --- | --- | --- | --- |
+| [Phileo VP](#phileo-vp) | `phileox` | Régulation pH | Oui | Matériel réel |
+| [Zelia VP](#zelia-vp) | `zelix` | Électrolyseur | Oui | Matériel réel |
+| [Antea OX](#antea-ox) | `anteaox` | Sonde redox | Oui | Matériel réel |
+| [Oxeo VP](#oxeo-vp) | `oxeox` | Chlore liquide | Oui | Relevés kalhimeo |
+| [Tild VP](#tild-vp) | `tild` | Coffret filtration / éclairage | Oui | Relevés kalhimeo |
+| [Antea VS](#antea-vs) | `anteavs` | Pompe à vitesse variable | Oui (mode seul) | Relevés kalhimeo |
+| [Antea M](#antea-m) | `anteam` | Coffret multifonction | Oui | Modèles CCEI |
+| [Daisy pH / Daisy OX](#daisy-ph-et-daisy-ox) | `daisyph` / `daisyox` | Dosage pH / chlore | Oui | Modèles CCEI |
+| [VigiBrio](#vigibrio) | `x312` | Projecteur | Oui | Modèles CCEI |
+| [Ofix VP](#ofix-vp-et-lynx-vp-lecture-seule) | `ziphox` | Sonde pH / redox / température | Non | Modèles CCEI |
+| [Lynx VP](#ofix-vp-et-lynx-vp-lecture-seule) | `lynx` | Pompe doseuse | Non | Modèles CCEI |
+| [VigiW@tt](#vigiwtt-lecture-seule) | `vigiwatt` | Compteur électrique | Non | Modèles CCEI |
+| [Autre module](#module-sans-table) (Tild RC…) | `<type>` | — | Non | Capteurs génériques et bruts |
+
+« Relevés kalhimeo » : tables établies d'après [kalhimeo/ha-tild-vp](https://github.com/kalhimeo/ha-tild-vp), sans test direct.
+
+Tous les modules exposent aussi le signal, et selon le cas le firmware, la version matérielle et le numéro de série. Les entités marquées « désactivée » s'activent dans la fiche de l'appareil.
+
+## Traitement de l'eau
+
+Les modules de dosage avec bidon (Phileo VP, Oxeo VP, Daisy pH) ont en plus un capteur « Bidon restant » et un bouton « Bidon remplacé ».
+
+### Phileo VP
+
+| Commande | Type | Valeurs |
+| --- | --- | --- |
+| Consigne pH | Nombre | 6,8 à 7,6 (pas 0,05) |
+| Volume du bidon | Nombre | 1 à 60 L |
+| Dose max par jour | Nombre | 0 à 3 L (pas 0,1) |
+| Mode spa | Interrupteur | marche / arrêt |
+| Mode hivernage | Interrupteur | marche / arrêt |
+| Cible de calibration pH | Nombre | 4 à 10 — désactivée |
+
+Lecture : pH, mode pH (pH- / pH+), pompe doseuse, débit, injecté aujourd'hui et total, dose max atteinte, défaut, registre d'erreur, dates de mise en service, liaison cloud.
+
+### Oxeo VP
+
+| Commande | Type | Valeurs |
+| --- | --- | --- |
+| Consigne redox | Nombre | 500 à 750 mV (pas 10) |
+| Volume du bidon | Nombre | 1 à 60 L |
+| Dose max par jour | Nombre | 0 à 3 L (pas 0,1) |
+| Priorité pH | Interrupteur | marche / arrêt — désactivée |
+| Mode hivernage | Interrupteur | marche / arrêt — désactivée |
+
+Lecture : redox, pompe doseuse, injecté aujourd'hui et total, dose max atteinte, défaut, registre d'erreur ; mise en service de la sonde (désactivée).
+
+### Zelia VP
+
+| Commande | Type | Valeurs |
+| --- | --- | --- |
+| Mode électrolyse | Sélecteur | Arrêt, Programmé, Auto, Régulé |
+| Mode choc | Interrupteur | marche / arrêt |
+| Durée du choc | Nombre | 1 à 24 h |
+| Puissance | Nombre | 0 à 100 % |
+| Durée de production théorique | Nombre | 1 à 24 h |
+| Température mini de production | Nombre | 10 à 25 °C (pas 0,5) |
+| Consigne redox (mode Régulé) | Nombre | 500 à 800 mV (pas 10) |
+| Dureté de l'eau | Sélecteur | Très douce … Très dure (6 niveaux) |
+| Mode hivernage | Interrupteur | marche / arrêt |
+
+Choisir un mode d'électrolyse arrête aussi un choc en cours, comme dans l'appli.
+
+Lecture : température de l'eau, production de chlore (g/h), état de production, débit, couverture fermée, conductivité, tension et courant de cellule, durées de production, température interne, défaut, code erreur, liaison cloud.
+
+### Antea OX
+
+| Commande | Type | Valeurs |
+| --- | --- | --- |
+| Mode hivernage | Interrupteur | marche / arrêt |
+| Cible de calibration redox | Nombre | 200 à 900 mV — désactivée |
+| Correction redox | Nombre | −200 à +200 mV — désactivée |
+
+Lecture : redox, débit, défaut, registre d'erreur, mise en service de la sonde, liaison cloud.
+
+### Daisy pH et Daisy OX
+
+| Commande | Type | Daisy pH | Daisy OX |
+| --- | --- | --- | --- |
+| Consigne | Nombre | pH 6,8 à 7,6 (pas 0,1) | 500 à 700 mV (pas 50) |
+| Volume du bidon | Nombre | 0 à 50 L | 0 à 50 L |
+| Dose max par jour | Nombre | 0 à 2 L | 0 à 2 L |
+
+Lecture : Daisy pH — pompe doseuse, injecté aujourd'hui et total, mode pH (code) ; Daisy OX — redox.
+
+### Ofix VP et Lynx VP (lecture seule)
+
+- Ofix VP : pH, redox, température de l'eau, débit.
+- Lynx VP : injection en cours, injecté aujourd'hui et total.
+
+## Coffrets et pompe
+
+### Tild VP
+
+| Commande | Type | Valeurs |
+| --- | --- | --- |
+| Filtration | Interrupteur | marche forcée / arrêt |
+| Marche continue auxiliaire | Interrupteur | marche continue / programme |
+| Consigne de température | Nombre | 10 à 40 °C |
+| Protection hors-gel | Sélecteur | Désactivé, 0 °C, 1 °C, 2 °C |
+| Éclairage | Lumière | marche / arrêt |
+| Couleur / séquence | Sélecteur | 12 couleurs, 7 séquences |
+| Intensité de l'éclairage | Sélecteur | 25, 50, 75, 100 % |
+| Vitesse des séquences | Sélecteur | Lente, Normale, Rapide |
+| Éclairage pendant la filtration | Interrupteur | marche / arrêt |
+| Correction de la sonde | Nombre | −3 à +3 °C — désactivée |
+
+L'interrupteur « Filtration » affiche l'état réel de la pompe (`flow_on`) et commande le forçage (`filt_state`). L'interrupteur auxiliaire ne change que le bit 0 de `aux_conf` ; les autres réglages sont conservés.
+
+Lecture : température de l'eau, statut filtration (causes de marche), état, type et configuration de l'auxiliaire, température mini de l'auxiliaire, couverture fermée, fin de la minuterie d'éclairage, registre d'erreur, mise en service.
+
+Programmes hebdomadaires (filtration, auxiliaire, éclairage) : affichés décodés, non modifiables depuis Home Assistant.
+
+### Antea M
+
+| Commande | Type | Valeurs |
+| --- | --- | --- |
+| Mode filtration | Sélecteur | OFF, ON, PROG, AUTO |
+| Mode éclairage | Sélecteur | OFF, ON, PROG, AUTO |
+| Mode auxiliaire 1 | Sélecteur | OFF, ON, PROG, AUTO |
+| Mode auxiliaire 2 | Sélecteur | OFF, ON, PROG, AUTO |
+| Couleur / séquence | Sélecteur | 12 couleurs, 7 séquences |
+| Intensité de l'éclairage | Sélecteur | 25, 50, 75, 100 % |
+| Vitesse des séquences | Sélecteur | Lente, Normale, Rapide |
+| Consigne redox | Nombre | 300 à 990 mV (pas 10) |
+
+Lecture : température, redox, états réels de la filtration, de l'éclairage et des auxiliaires 1 et 2, type de l'auxiliaire 1.
+
+### Antea VS
+
+| Commande | Type | Valeurs |
+| --- | --- | --- |
+| Mode filtration | Sélecteur | OFF, ON, PROG, AUTO |
+
+Lecture : vitesse de filtration (Arrêt, Éco, Normale, Turbo ; attribut `forcee` quand elle est forcée depuis l'appli), mode skimmer (code), registre d'erreur, identifiant et configuration de la pompe. La vitesse et le skimmer ne sont pas commandables : leurs valeurs d'écriture ne sont pas confirmées.
+
+## Autres modules
+
+### VigiBrio
+
+| Commande | Type | Valeurs |
+| --- | --- | --- |
+| Projecteur | Lumière | marche / arrêt, luminosité |
+| Vitesse des effets | Nombre | 50, 100 ou 150 % |
+| Minuterie | Nombre | 0 à 1485 min (pas 15) |
+
+Lecture : ambiance en cours.
+
+### VigiW@tt (lecture seule)
+
+Puissance, courant, tension, fréquence, facteur de puissance, numéro et firmware du compteur.
+
+### Module sans table
+
+Tild RC ou nouveau produit CCEI : aucune commande. Les champs connus (température, pH, redox, débit, injection, signal…) deviennent des capteurs typés ; tout le reste apparaît en capteurs bruts. Les diagnostics de l'intégration listent tous les topics reçus, pour cartographier le module.

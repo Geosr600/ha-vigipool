@@ -133,6 +133,26 @@ _SERVER_ON = Point("server_on", "Cloud Vigipool", "binary_sensor", "u8_r",
                    "server_on", ("info",), device_class="connectivity",
                    category="diagnostic")
 # Unix date stored by the module (same value as the probe date on a Phileo).
+# Seen on every live module (CCEI Tild VP, Antea VS, Phileo VP, Oxeo VP,
+# Zelia VP). model_id is also the first byte of serial_num.
+_MODEL_ID = Point("model_id", "Identifiant de modèle", "sensor", "u8_r",
+                  "model_id", ("info",), category="diagnostic", precision=0,
+                  enabled_default=False)
+_MQTT_CONNECTED = Point("mqtt_connected", "Liaison MQTT", "binary_sensor",
+                        "u8_r", "mqtt_connected", ("info",),
+                        device_class="connectivity", category="diagnostic",
+                        enabled_default=False)
+
+
+def _source(name: str, label: str) -> Point:
+    """Module whose measurement a setting uses (own prefix, another one or "+").
+
+    Qualifier "source" on live Tild/Phileo/Oxeo boxes, "info" on the Zelia.
+    """
+    return Point(name, label, "sensor", "s44_w", name, ("source", "info"),
+                 kind="text", category="diagnostic", enabled_default=False)
+
+
 _DATE_MES = Point("commissioning_date", "Mise en service", "sensor", "u32_w",
                   "date_mes", ("info",), kind="timestamp",
                   device_class="timestamp", category="diagnostic")
@@ -153,7 +173,7 @@ PHILEO_POINTS: tuple[Point, ...] = (
     Point("flow_on", "Débit", "binary_sensor", "u8_r", "flow_on", ("value",),
           device_class="moving", icon="mdi:waves"),
     Point("vol_24h", "Injecté aujourd'hui", "sensor", "u16_r", "vol_24h_inject",
-          ("info",), divisor=100, unit="L", device_class="volume",
+          ("info", "value"), divisor=100, unit="L", device_class="volume",
           state_class="total_increasing", precision=2),
     Point("vol_total", "Injecté total", "sensor", "u16_r", "vol_tot_inject",
           ("value",), divisor=100, unit="L", device_class="volume",
@@ -192,7 +212,8 @@ PHILEO_POINTS: tuple[Point, ...] = (
     Point("probe_date", "Mise en service de la sonde", "sensor", "u32_w",
           "date_mes_ph", ("info", "value"), kind="timestamp",
           device_class="timestamp", category="diagnostic"),
-    _DATE_MES, _SERVER_ON, _HW_VERS, _SERIAL,
+    _source("source_ph", "Source pH"),
+    _DATE_MES, _SERVER_ON, _HW_VERS, _SERIAL, _MODEL_ID, _MQTT_CONNECTED,
 )
 
 # ---------------------------------------------------------------------------
@@ -209,7 +230,7 @@ OXEO_POINTS: tuple[Point, ...] = (
     Point("inject_on", "Pompe doseuse", "binary_sensor", "u8_r", "inject_on",
           ("value",), device_class="running", icon="mdi:pump"),
     Point("vol_24h", "Injecté aujourd'hui", "sensor", "u16_r", "vol_24h_inject",
-          ("info",), divisor=100, unit="L", device_class="volume",
+          ("info", "value"), divisor=100, unit="L", device_class="volume",
           state_class="total_increasing", precision=2),
     Point("vol_total", "Injecté total", "sensor", "u16_r", "vol_tot_inject",
           ("value",), divisor=100, unit="L", device_class="volume",
@@ -241,7 +262,23 @@ OXEO_POINTS: tuple[Point, ...] = (
           "date_mes_orp", ("info", "value"), kind="timestamp",
           device_class="timestamp", category="diagnostic",
           enabled_default=False),
-    replace(_HW_VERS, enabled_default=False), _SERIAL,
+    # Seen on a live Oxeo VP (December 2026 capture).
+    Point("spa_mode", "Mode spa", "switch", "u8_w", "spa_mode", ("info",),
+          category="config", icon="mdi:hot-tub", enabled_default=False),
+    Point("mode", "Mode redox (code)", "sensor", "u8_r", "mode_orp", ("info",),
+          category="diagnostic", precision=0, enabled_default=False),
+    # Probe calibration. As on the Phileo, the offset stays read-only: a wrong
+    # write would skew chlorine dosing.
+    Point("orp_calibration_target", "Cible de calibration redox", "number",
+          "u16_w", "orp_calibration_target", ("info",), filter_sentinel=True,
+          unit="mV", min_value=200, max_value=900, step=10, category="config",
+          enabled_default=False),
+    Point("orp_adjust", "Correction redox (brut)", "sensor", "i16_w",
+          "orp_adjust", ("info",), category="diagnostic", precision=0,
+          enabled_default=False),
+    _source("source_orp", "Source redox"),
+    replace(_HW_VERS, enabled_default=False), _SERIAL, _SERVER_ON, _DATE_MES,
+    _MODEL_ID, _MQTT_CONNECTED,
 )
 
 # ---------------------------------------------------------------------------
@@ -335,9 +372,8 @@ ZELIA_POINTS: tuple[Point, ...] = (
           "refresh", ("info",), category="diagnostic", precision=0,
           enabled_default=False),
     # Module feeding the ORP of the "Régulé" mode ("+" = any module)
-    Point("source_orp", "Source redox", "sensor", "s44_w", "source_orp",
-          ("info",), kind="text", category="diagnostic", enabled_default=False),
-    _DATE_MES, _SERVER_ON, _HW_VERS, _SERIAL,
+    _source("source_orp", "Source redox"),
+    _DATE_MES, _SERVER_ON, _HW_VERS, _SERIAL, _MODEL_ID, _MQTT_CONNECTED,
 )
 
 # ---------------------------------------------------------------------------
@@ -507,7 +543,37 @@ TILD_POINTS: tuple[Point, ...] = (
           "light_sched", ("info",), kind="schedule", icon="mdi:calendar-clock"),
     Point("error", "Registre d'erreur", "sensor", "u32_r", "error", ("info",),
           kind="error_bits", category="diagnostic"),
-    _DATE_MES, _HW_VERS,
+    # Seen on a live Tild VP (December 2026 capture).
+    Point("winter_mode", "Mode hivernage", "switch", "u8_w", "winter_mode",
+          ("info",), category="config", icon="mdi:snowflake"),
+    # ORP setpoint used by an auxiliary of type "Régulation Orp".
+    Point("orp_setpoint", "Consigne redox", "number", "u16_w", "consigne_orp",
+          ("consigne", "info"), write_qualifier="consigne",
+          filter_sentinel=True, unit="mV", min_value=500, max_value=800,
+          step=10, category="config", icon="mdi:target",
+          enabled_default=False),
+    Point("sunset", "Coucher du soleil", "sensor", "u32_r", "sunset",
+          ("info",), kind="timestamp", device_class="timestamp",
+          icon="mdi:weather-sunset-down", category="diagnostic"),
+    # Raw, read-only: meaning or scale not confirmed.
+    Point("temp_accuracy", "Précision température (code)", "sensor", "i8_w",
+          "temp_accuracy", ("info",), category="diagnostic", precision=0,
+          enabled_default=False),
+    Point("light_type", "Type d'éclairage (code)", "sensor", "u8_w",
+          "light_type", ("info",), category="diagnostic", precision=0,
+          enabled_default=False),
+    Point("light_cut", "Coupure éclairage (brut)", "sensor", "u16_w",
+          "light_cut", ("info",), category="diagnostic", precision=0,
+          enabled_default=False),
+    Point("backwash", "Contre-lavage (code)", "sensor", "u8_w", "backwash",
+          ("info",), category="diagnostic", precision=0,
+          enabled_default=False),
+    Point("filt_serv_inter", "Intervalle d'entretien filtration (brut)",
+          "sensor", "u16_w", "filt_serv_inter", ("info",),
+          category="diagnostic", precision=0, enabled_default=False),
+    _source("source_temp", "Source température"),
+    _source("source_orp", "Source redox"),
+    _DATE_MES, _HW_VERS, _SERVER_ON, _MODEL_ID, _MQTT_CONNECTED,
     *_common(),
 )
 
@@ -528,7 +594,7 @@ OFIX_POINTS: tuple[Point, ...] = (
 
 _DOSING_VOLUMES = (
     Point("vol_24h", "Injecté aujourd'hui", "sensor", "u16_r", "vol_24h_inject",
-          ("info",), divisor=100, unit="L", device_class="volume",
+          ("info", "value"), divisor=100, unit="L", device_class="volume",
           state_class="total_increasing", precision=2),
     Point("vol_total", "Injecté total", "sensor", "u16_r", "vol_tot_inject",
           ("info", "value"), divisor=100, unit="L", device_class="volume",
@@ -612,8 +678,11 @@ ANTEAVS_SPEED_MAP = {0: "Arrêt", 1: "Éco", 2: "Normale", 3: "Turbo",
                      132: "Vitesse 4"}
 
 ANTEAVS_POINTS: tuple[Point, ...] = (
+    # In CCEI's template, but not published by a live Antea VS (December 2026
+    # capture): disabled by default so it does not sit "unavailable".
     Point("filt_mode", "Mode filtration", "select", "u8_w", "filt_mode",
-          ("info",), value_map=MODE_MAP, icon="mdi:pump"),
+          ("info",), value_map=MODE_MAP, icon="mdi:pump",
+          enabled_default=False),
     # Bits 0-2 = speed; bit 7 (+128) = speed forced from the app
     # (kalhimeo/ha-tild-vp). Raw value kept in the "code" attribute.
     Point("filt_speed", "Vitesse de filtration", "sensor", "u8_w", "filt_speed",
@@ -626,6 +695,7 @@ ANTEAVS_POINTS: tuple[Point, ...] = (
           ("info",), category="diagnostic"),
     Point("pump_conf", "Configuration relais / vitesse", "sensor", "u16_w",
           "pump_conf", ("info",), category="diagnostic"),
+    _SERVER_ON, _HW_VERS, _DATE_MES, _MODEL_ID, _MQTT_CONNECTED,
     *_common(),
 )
 

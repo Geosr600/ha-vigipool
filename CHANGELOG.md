@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.2
+Tables vérifiées sur une capture MQTT réelle d'un Tild VP, d'un Antea VS, d'un Phileo VP et d'un Oxeo VP.
+- Antea VS : le sélecteur « Mode filtration » est désactivé par défaut, car le module réel ne publie pas `filt_mode` (il restait « indisponible »). Ajout de la liaison cloud, de la version matérielle et de la date de mise en service.
+- Tild VP : interrupteur « Mode hivernage », capteur « Coucher du soleil », consigne redox de l'auxiliaire « Régulation Orp » (désactivée), liaison cloud. Codes bruts désactivés par défaut : type d'éclairage, coupure éclairage, contre-lavage, intervalle d'entretien, précision température.
+- Oxeo VP : mode spa, mode redox (code), cible de calibration redox, correction redox en lecture seule — désactivés par défaut. Liaison cloud et date de mise en service.
+- Phileo VP, Oxeo VP, Daisy, Lynx : « Injecté aujourd'hui » lu aussi sous le qualificatif `value`.
+- Capteurs « Source » (`source_temp`, `source_ph`, `source_orp`) lus sous le qualificatif `source` des coffrets réels, comme sous `info` (Zelia) — désactivés par défaut.
+- Tous les modules testés : capteurs « Identifiant de modèle » et « Liaison MQTT », désactivés par défaut. L'identifiant de modèle est le premier octet du numéro de série.
+- Tests : captures réelles des quatre modules ajoutées comme fixtures.
+
 ## 0.7.1
 - Phileo VP : « Mode pH » affiché en clair (pH- / pH+) au lieu du code.
 - Oxeo VP : interrupteurs « Priorité pH » et « Mode hivernage », date de mise en service de la sonde, version matérielle et numéro de série — désactivés par défaut.

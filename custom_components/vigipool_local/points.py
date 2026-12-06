@@ -170,8 +170,8 @@ PHILEO_POINTS: tuple[Point, ...] = (
           on_if_gt=0, on_value=None, device_class="problem"),
     Point("error", "Registre d'erreur", "sensor", "u32_r", "error", ("info",),
           kind="error_bits", category="diagnostic"),
-    Point("mode", "Mode pH (code)", "sensor", "u8_r", "mode_ph", ("info",),
-          category="diagnostic", precision=0),
+    Point("mode", "Mode pH", "sensor", "u8_r", "mode_ph", ("info",),
+          kind="enum", value_map={0: "pH-", 1: "pH+"}, category="diagnostic"),
     Point("spa_mode", "Mode spa", "switch", "u8_w", "spa_mode", ("info",),
           category="config", icon="mdi:hot-tub"),
     Point("winter_mode", "Mode hivernage", "switch", "u8_w", "winter_mode",
@@ -231,6 +231,17 @@ OXEO_POINTS: tuple[Point, ...] = (
           category="diagnostic"),
     Point("sw_vers", "Firmware", "sensor", "u16_r", "sw_vers", ("info",),
           kind="version", category="diagnostic"),
+    # Seen on a live Oxeo VP (kalhimeo/ha-tild-vp); disabled by default.
+    Point("priority", "Priorité pH", "switch", "u8_w", "priority", ("info",),
+          category="config", icon="mdi:priority-high", enabled_default=False),
+    Point("winter_mode", "Mode hivernage", "switch", "u8_w", "winter_mode",
+          ("info",), category="config", icon="mdi:snowflake",
+          enabled_default=False),
+    Point("probe_date", "Mise en service de la sonde", "sensor", "u32_w",
+          "date_mes_orp", ("info", "value"), kind="timestamp",
+          device_class="timestamp", category="diagnostic",
+          enabled_default=False),
+    replace(_HW_VERS, enabled_default=False), _SERIAL,
 )
 
 # ---------------------------------------------------------------------------
@@ -596,11 +607,20 @@ ANTEAM_POINTS: tuple[Point, ...] = (
     *_common(firmware=False),
 )
 
+ANTEAVS_SPEED_MAP = {0: "Arrêt", 1: "Éco", 2: "Normale", 3: "Turbo",
+                     4: "Vitesse 4", 129: "Éco", 130: "Normale", 131: "Turbo",
+                     132: "Vitesse 4"}
+
 ANTEAVS_POINTS: tuple[Point, ...] = (
     Point("filt_mode", "Mode filtration", "select", "u8_w", "filt_mode",
           ("info",), value_map=MODE_MAP, icon="mdi:pump"),
+    # Bits 0-2 = speed; bit 7 (+128) = speed forced from the app
+    # (kalhimeo/ha-tild-vp). Raw value kept in the "code" attribute.
     Point("filt_speed", "Vitesse de filtration", "sensor", "u8_w", "filt_speed",
-          ("info",), icon="mdi:speedometer"),
+          ("info",), kind="enum", value_map=ANTEAVS_SPEED_MAP,
+          icon="mdi:speedometer"),
+    Point("error", "Registre d'erreur", "sensor", "u32_r", "error", ("info",),
+          kind="error_bits", category="diagnostic"),
     Point("filt_skim", "Mode skimmer", "sensor", "u8_w", "filt_skim", ("info",)),
     Point("pump_id", "Identifiant pompe", "sensor", "u16_w", "pump_id",
           ("info",), category="diagnostic"),

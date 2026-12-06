@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.1
+- Phileo VP : « Mode pH » affiché en clair (pH- / pH+) au lieu du code.
+- Oxeo VP : interrupteurs « Priorité pH » et « Mode hivernage », date de mise en service de la sonde, version matérielle et numéro de série — désactivés par défaut.
+- Antea VS : registre d'erreur ; « Vitesse de filtration » en clair (Arrêt, Éco, Normale, Turbo), y compris quand la vitesse est forcée depuis l'appli (129 → Éco, 130 → Normale, 131 → Turbo ; attribut `forcee`).
+
 ## 0.7.0
 Les nouveautés Tild VP n'ont pas encore été testées sur un coffret réel : retours bienvenus dans les issues.
 - Tild VP : `filt_state` est lu en `u16_w` (coffrets réels) comme en `u8_w` (modèles CCEI), et la commande part sur le type réellement publié. L'interrupteur « Filtration » pouvait auparavant envoyer sa commande sur un topic ignoré par le coffret.

@@ -97,7 +97,7 @@ class VigipoolSensor(VigipoolPointEntity, SensorEntity):
             self._attr_suggested_display_precision = point.precision
         if point.kind == "enum":
             self._attr_device_class = SensorDeviceClass.ENUM
-            self._attr_options = list(point.value_map.values())
+            self._attr_options = list(dict.fromkeys(point.value_map.values()))
         self._attr_extra_state_attributes = {}
 
     def _refresh(self) -> None:
@@ -135,7 +135,10 @@ class VigipoolSensor(VigipoolPointEntity, SensorEntity):
             self._attr_native_value = (
                 None if raw is None else self.point.value_map.get(int(raw))
             )
-            self._attr_extra_state_attributes = {"code": None if raw is None else int(raw)}
+            attrs = {"code": None if raw is None else int(raw)}
+            if self.point.mqtt_name == "filt_speed" and raw is not None:
+                attrs["forcee"] = bool(int(raw) & 0x80)
+            self._attr_extra_state_attributes = attrs
         elif kind == "flags":
             labels = decode_flags(raw, self.point.value_map, self.point.flag_off_labels)
             if labels is None:

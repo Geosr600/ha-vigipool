@@ -331,7 +331,7 @@ async def test_vigibrio_light_and_integers(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
     light = _eid(hass, "light", brio, "light")
     assert hass.states.get(light).state == "off"
-    assert hass.states.get(_eid(hass, "sensor", PHILEO, "mode")).state == "0"
+    assert hass.states.get(_eid(hass, "sensor", PHILEO, "mode")).state == "pH-"
 
     with patch.object(hub, "_client") as client:
         await hass.services.async_call(
@@ -556,3 +556,32 @@ async def test_options_flow_excludes_entities(hass: HomeAssistant) -> None:
     assert f"{TILD}_light_speed" in entry.options["excluded"]
     assert _eid(hass, "select", TILD, "light_speed") is None
     assert _eid(hass, "sensor", TILD, "water_temp") is not None
+
+
+async def test_oxeo_anteavs_phileo_0_7_1(hass: HomeAssistant) -> None:
+    oxeo, vs = "oxeox_112233445566", "anteavs_AABBCCDDEE01"
+    entry, hub = await _setup(hass)
+    _feed(hub, [
+        f"{PHILEO}/u8_r/mode_ph/info/reported 0",
+        f"{oxeo}/u8_w/priority/info/reported 1",
+        f"{oxeo}/u32_w/date_mes_orp/info/reported 1769040000",
+        f"{vs}/u8_w/filt_speed/info/reported 130",
+        f"{vs}/u32_r/error/info/reported 0",
+    ])
+    await hass.async_block_till_done()
+    assert hass.states.get(_eid(hass, "sensor", PHILEO, "mode")).state == "pH-"
+    reg = er.async_get(hass)
+    for platform, key in (("switch", "priority"), ("switch", "winter_mode"),
+                          ("sensor", "probe_date"), ("sensor", "hw_vers"),
+                          ("sensor", "serial_num")):
+        ent = reg.async_get(_eid(hass, platform, oxeo, key))
+        assert ent is not None and ent.disabled_by is not None, key
+    speed = hass.states.get(_eid(hass, "sensor", vs, "filt_speed"))
+    assert speed.state == "Normale"
+    assert speed.attributes["code"] == 130 and speed.attributes["forcee"] is True
+    assert speed.attributes["options"] == ["Arrêt", "Éco", "Normale", "Turbo", "Vitesse 4"]
+    assert hass.states.get(_eid(hass, "sensor", vs, "error")).state == "OK"
+    _feed(hub, [f"{vs}/u8_w/filt_speed/info/reported 1"])
+    await hass.async_block_till_done()
+    speed = hass.states.get(_eid(hass, "sensor", vs, "filt_speed"))
+    assert speed.state == "Éco" and speed.attributes["forcee"] is False

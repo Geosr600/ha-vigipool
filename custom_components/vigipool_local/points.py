@@ -53,6 +53,9 @@ class Point:
     on_if_gt: float | None = None
     on_value: float | None = 1.0
     bit: int | None = None  # binary sensor on a single bit of the raw value
+    # switch: fixed raw values written for (off, on), instead of 0/1 or of
+    # changing `bit` in the current value
+    switch_raw: tuple[int, int] | None = None
     # number
     min_value: float | None = None
     max_value: float | None = None
@@ -673,18 +676,26 @@ ANTEAM_POINTS: tuple[Point, ...] = (
     *_common(firmware=False),
 )
 
-ANTEAVS_SPEED_MAP = {0: "Arrêt", 1: "Éco", 2: "Normale", 3: "Turbo",
-                     4: "Vitesse 4", 129: "Éco", 130: "Normale", 131: "Turbo",
+# Names of the Vigipool app (Éco / Normal / Boost / Vitesse automatique).
+ANTEAVS_SPEED_MAP = {0: "Arrêt", 1: "Éco", 2: "Normal", 3: "Boost",
+                     4: "Vitesse 4", 129: "Éco", 130: "Normal", 131: "Boost",
                      132: "Vitesse 4"}
+# Speed command (kalhimeo/ha-tild-vp): bit 7 set = speed forced by the user,
+# clear = speed chosen by the Antea VS itself. Writing a plain value hands
+# the choice back to the module. For a label shared by several codes, the
+# last one listed is the one written: "Automatique" writes 3.
+ANTEAVS_SPEED_SELECT_MAP = {0: "Automatique", 1: "Automatique",
+                            2: "Automatique", 4: "Automatique",
+                            3: "Automatique", 129: "Éco", 130: "Normal",
+                            131: "Boost"}
 
 ANTEAVS_POINTS: tuple[Point, ...] = (
     # Speed command. A live Antea VS has no filt_mode (CCEI's template): the
     # pump is driven through filt_speed. The key stays "filt_mode" so the
     # entity created by earlier versions (and found by the card) is kept.
-    # Reads both plain and forced codes; writes the forced ones (129-132), as
-    # the app does. Writes not confirmed on a live unit yet.
+    # The actual running speed stays on the "filt_speed" sensor.
     Point("filt_mode", "Vitesse de la pompe", "select", "u8_w", "filt_speed",
-          ("info",), value_map=ANTEAVS_SPEED_MAP, icon="mdi:pump"),
+          ("info",), value_map=ANTEAVS_SPEED_SELECT_MAP, icon="mdi:pump"),
     # Bits 0-2 = speed; bit 7 (+128) = speed forced from the app
     # (kalhimeo/ha-tild-vp). Raw value kept in the "code" attribute.
     Point("filt_speed", "Vitesse de filtration", "sensor", "u8_w", "filt_speed",
@@ -692,8 +703,10 @@ ANTEAVS_POINTS: tuple[Point, ...] = (
           icon="mdi:speedometer"),
     Point("error", "Registre d'erreur", "sensor", "u32_r", "error", ("info",),
           kind="error_bits", category="diagnostic"),
+    # kalhimeo/ha-tild-vp: on = write 1 (reported 129), off = write 128
+    # (reported 0). Bit 0 carries the state.
     Point("filt_skim", "Mode skimmer", "switch", "u8_w", "filt_skim", ("info",),
-          icon="mdi:waves-arrow-up"),
+          bit=0, switch_raw=(128, 1), icon="mdi:waves-arrow-up"),
     Point("pump_id", "Identifiant pompe", "sensor", "u16_w", "pump_id",
           ("info",), category="diagnostic"),
     Point("pump_conf", "Configuration relais / vitesse", "sensor", "u16_w",

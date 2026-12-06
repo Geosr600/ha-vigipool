@@ -577,9 +577,9 @@ async def test_oxeo_anteavs_phileo_0_7_1(hass: HomeAssistant) -> None:
         ent = reg.async_get(_eid(hass, platform, oxeo, key))
         assert ent is not None and ent.disabled_by is not None, key
     speed = hass.states.get(_eid(hass, "sensor", vs, "filt_speed"))
-    assert speed.state == "Normale"
+    assert speed.state == "Normal"
     assert speed.attributes["code"] == 130 and speed.attributes["forcee"] is True
-    assert speed.attributes["options"] == ["Arrêt", "Éco", "Normale", "Turbo", "Vitesse 4"]
+    assert speed.attributes["options"] == ["Arrêt", "Éco", "Normal", "Boost", "Vitesse 4"]
     assert hass.states.get(_eid(hass, "sensor", vs, "error")).state == "OK"
     _feed(hub, [f"{vs}/u8_w/filt_speed/info/reported 1"])
     await hass.async_block_till_done()
@@ -608,29 +608,27 @@ async def test_anteavs_speed_select_and_skimmer_switch(hass: HomeAssistant) -> N
     ])
     await hass.async_block_till_done()
 
-    # The speed select reads plain and forced codes (live unit: 130 = Normale)
+    # Speed select: forced speeds by name, anything else is "Automatique"
     speed = _eid(hass, "select", vs, "filt_mode")
     state = hass.states.get(speed)
-    assert state.state == "Normale"
-    assert state.attributes["options"] == ["Arrêt", "Éco", "Normale", "Turbo", "Vitesse 4"]
-    _feed(hub, [f"{vs}/u8_w/filt_speed/info/reported 3"])
+    assert state.state == "Normal"
+    assert state.attributes["options"] == ["Automatique", "Éco", "Normal", "Boost"]
+    _feed(hub, [f"{vs}/u8_w/filt_speed/info/reported 2"])
     await hass.async_block_till_done()
-    assert hass.states.get(speed).state == "Turbo"
-    # ... and writes the forced code, as the app does
+    assert hass.states.get(speed).state == "Automatique"
+    assert hass.states.get(_eid(hass, "sensor", vs, "filt_speed")).state == "Normal"
     with patch.object(hub, "_client") as client:
-        await hass.services.async_call(
-            "select", "select_option", {"entity_id": speed, "option": "Éco"}, blocking=True
-        )
-        client.publish.assert_called_with(
-            f"{vs}/u8_w/filt_speed/info/desired", "129", qos=0, retain=False
-        )
-        await hass.services.async_call(
-            "select", "select_option", {"entity_id": speed, "option": "Arrêt"}, blocking=True
-        )
-        client.publish.assert_called_with(
-            f"{vs}/u8_w/filt_speed/info/desired", "0", qos=0, retain=False
-        )
+        for option, raw in (("Éco", "129"), ("Normal", "130"), ("Boost", "131"),
+                            ("Automatique", "3")):
+            await hass.services.async_call(
+                "select", "select_option", {"entity_id": speed, "option": option},
+                blocking=True,
+            )
+            client.publish.assert_called_with(
+                f"{vs}/u8_w/filt_speed/info/desired", raw, qos=0, retain=False
+            )
 
+    # Skimmer: on = 1 (reported 129), off = 128 (reported 0)
     skim = _eid(hass, "switch", vs, "filt_skim")
     assert hass.states.get(skim).state == "off"
     with patch.object(hub, "_client") as client:
@@ -638,8 +636,16 @@ async def test_anteavs_speed_select_and_skimmer_switch(hass: HomeAssistant) -> N
         client.publish.assert_called_with(
             f"{vs}/u8_w/filt_skim/info/desired", "1", qos=0, retain=False
         )
-    _feed(hub, [f"{vs}/u8_w/filt_skim/info/reported 1"])
+    _feed(hub, [f"{vs}/u8_w/filt_skim/info/reported 129"])
     await hass.async_block_till_done()
     assert hass.states.get(skim).state == "on"
+    with patch.object(hub, "_client") as client:
+        await hass.services.async_call("switch", "turn_off", {"entity_id": skim}, blocking=True)
+        client.publish.assert_called_with(
+            f"{vs}/u8_w/filt_skim/info/desired", "128", qos=0, retain=False
+        )
+    _feed(hub, [f"{vs}/u8_w/filt_skim/info/reported 0"])
+    await hass.async_block_till_done()
+    assert hass.states.get(skim).state == "off"
     # The speed sensor is kept (attribute "forcee")
     assert _eid(hass, "sensor", vs, "filt_speed") is not None

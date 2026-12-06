@@ -140,12 +140,12 @@ Lecture : température, redox, états réels de la filtration, de l'éclairage e
 
 | Commande | Type | Valeurs |
 | --- | --- | --- |
-| Vitesse de la pompe | Sélecteur | Arrêt, Éco, Normale, Turbo, Vitesse 4 |
+| Vitesse de la pompe | Sélecteur | Automatique, Éco, Normal, Boost |
 | Mode skimmer | Interrupteur | marche / arrêt |
 
-Le sélecteur lit et commande `filt_speed` (un Antea VS réel ne publie pas le `filt_mode` des modèles CCEI). Lecture confirmée sur un module réel (130 = Normale). La commande envoie la vitesse forcée (129 = Éco, 130 = Normale, 131 = Turbo, 132 = Vitesse 4, 0 = Arrêt), comme l'appli ; elle reste à confirmer sur un module réel, tout comme le retour au programme.
+Le sélecteur lit et commande `filt_speed` (un Antea VS réel ne publie pas le `filt_mode` des modèles CCEI). Une vitesse choisie est forcée (129 = Éco, 130 = Normal, 131 = Boost) ; « Automatique » écrit une valeur non forcée et l'Antea VS choisit alors lui-même la vitesse (température, volet, PAC…). Le skimmer s'active en écrivant 1 (relu 129) et s'arrête en écrivant 128 (relu 0). Lecture confirmée sur un module réel ; valeurs de commande d'après kalhimeo, à confirmer.
 
-Lecture : vitesse de filtration (attribut `forcee` quand elle est forcée depuis l'appli), registre d'erreur, identifiant et configuration de la pompe, liaison cloud, mise en service.
+Lecture : vitesse de filtration réelle (Arrêt, Éco, Normal, Boost, Vitesse 4 ; attribut `forcee`), registre d'erreur, identifiant et configuration de la pompe, liaison cloud, mise en service.
 
 ## Autres modules
 

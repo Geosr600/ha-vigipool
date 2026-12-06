@@ -222,7 +222,13 @@ class VigipoolTankSensor(VigipoolEntity, SensorEntity, RestoreEntity):
         if last is not None:
             base = last.attributes.get("baseline_total")
             if isinstance(base, (int, float)):
-                self._baseline = float(base)
+                # The baseline is stored in litres: rescale it when the scale
+                # of the total changed since it was saved (Phileo / Oxeo
+                # total read in centilitres until 0.7.3).
+                saved = last.attributes.get("baseline_divisor", 100)
+                if not isinstance(saved, (int, float)) or saved <= 0:
+                    saved = 100
+                self._baseline = float(base) * saved / self._total.divisor
             when = last.attributes.get("refilled_at")
             if isinstance(when, str):
                 self._refilled_at = dt_util.parse_datetime(when)
@@ -273,5 +279,6 @@ class VigipoolTankSensor(VigipoolEntity, SensorEntity, RestoreEntity):
             "percent": None if remaining is None or not capacity else round(100 * remaining / capacity),
             "days_left": days_left,
             "baseline_total": self._baseline,
+            "baseline_divisor": self._total.divisor,
             "refilled_at": self._refilled_at.isoformat() if self._refilled_at else None,
         }

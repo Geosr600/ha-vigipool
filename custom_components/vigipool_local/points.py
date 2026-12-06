@@ -178,9 +178,11 @@ PHILEO_POINTS: tuple[Point, ...] = (
     Point("vol_24h", "Injecté aujourd'hui", "sensor", "u16_r", "vol_24h_inject",
           ("info", "value"), divisor=100, unit="L", device_class="volume",
           state_class="total_increasing", precision=2),
+    # Whole litres on live Phileo VP / Oxeo VP (67 = 67 L), unlike the daily
+    # volume and the tank settings, which are in centilitres.
     Point("vol_total", "Injecté total", "sensor", "u16_r", "vol_tot_inject",
-          ("value",), divisor=100, unit="L", device_class="volume",
-          state_class="total_increasing", precision=2),
+          ("value",), unit="L", device_class="volume",
+          state_class="total_increasing", precision=0),
     Point("vol_bac", "Volume du bidon", "number", "u16_w", "vol_bac", ("info",),
           divisor=100, filter_sentinel=True, unit="L", min_value=1,
           max_value=60, step=1, category="config", icon="mdi:bottle-tonic"),
@@ -235,9 +237,11 @@ OXEO_POINTS: tuple[Point, ...] = (
     Point("vol_24h", "Injecté aujourd'hui", "sensor", "u16_r", "vol_24h_inject",
           ("info", "value"), divisor=100, unit="L", device_class="volume",
           state_class="total_increasing", precision=2),
+    # Whole litres on live Phileo VP / Oxeo VP (67 = 67 L), unlike the daily
+    # volume and the tank settings, which are in centilitres.
     Point("vol_total", "Injecté total", "sensor", "u16_r", "vol_tot_inject",
-          ("value",), divisor=100, unit="L", device_class="volume",
-          state_class="total_increasing", precision=2),
+          ("value",), unit="L", device_class="volume",
+          state_class="total_increasing", precision=0),
     Point("vol_bac", "Volume du bidon", "number", "u16_w", "vol_bac", ("info",),
           divisor=100, filter_sentinel=True, unit="L", min_value=1,
           max_value=60, step=1, category="config"),

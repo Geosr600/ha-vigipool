@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.4
+- Phileo VP et Oxeo VP : « Injecté total » est lu en litres entiers (67 = 67 L). Il était divisé par 100 et affichait 0,67 L. Le suivi « Bidon restant » est recalé automatiquement sur la nouvelle échelle, sans perdre la date du dernier remplacement.
+- À savoir : le capteur passe d'un coup à une valeur cent fois plus grande ; les statistiques longue durée de Home Assistant comptent ce saut comme une injection le jour de la mise à jour. « Bidon restant » évolue désormais par pas de 1 L, la résolution du compteur du module.
+
 ## 0.7.3
 - Antea VS : le sélecteur devient « Vitesse de la pompe » et pilote `filt_speed` : Automatique, Éco, Normal, Boost (noms de l'appli). Il restait « inconnu », le module ne publiant pas `filt_mode`. Une vitesse choisie est forcée (129 à 131) ; « Automatique » rend la main à l'Antea VS.
 - Antea VS : le capteur « Vitesse de filtration » reprend les noms de l'appli (Normal, Boost au lieu de Normale, Turbo). À adapter dans les automatisations qui testent ces états.

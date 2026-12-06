@@ -26,6 +26,8 @@ Dans l'univers Vigipool, un seul appareil est connecté au Wi-Fi : la **centrale
 | VigiW@tt | `vigiwatt` | puissance, courant, tension, fréquence, facteur de puissance |
 | Autre module (Tild RC…) | `<type>` | catalogue générique (température, pH, ORP, débit, signal…) + **capteurs bruts** pour le reste |
 
+📖 **[Détail des commandes et des mesures de chaque module](docs/MODULES.md)**
+
 Phileo VP, Zelia VP et Antea OX ont été vérifiés sur du matériel réel. Les tables du Tild VP, de l'Oxeo VP et de l'Antea VS s'appuient sur les relevés d'un utilisateur équipé ([kalhimeo/ha-tild-vp](https://github.com/kalhimeo/ha-tild-vp)), sans test direct : les retours sont bienvenus dans les [issues](https://github.com/Geosr600/ha-vigipool/issues). Les autres tables viennent des modèles et du plugin Jeedom publiés par CCEI ([developer-ccei-pool](https://github.com/developer-ccei-pool)).
 
 Les réglages peu courants ou dont l'échelle n'est pas confirmée (calibrations, correction de sonde, valeurs brutes, compléments Oxeo VP) sont créés **désactivés** : ils s'activent dans la fiche de l'appareil. Le firmware s'affiche comme dans l'appli Vigipool (par ex. 5.30).

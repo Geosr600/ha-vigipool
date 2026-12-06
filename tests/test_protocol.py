@@ -99,6 +99,52 @@ def test_zelia_sample_fixture_covers_points():
     assert set(missing) <= {"winter_mode"}, missing
 
 
+def _seen_paths(name):
+    sample = Path(__file__).parent / "fixtures" / f"mqtt_{name}_sample.txt"
+    seen, values = set(), {}
+    for line in sample.read_text().splitlines():
+        topic, _, payload = line.partition(" ")
+        t = protocol.parse_topic(topic)
+        if t:
+            seen.add(t.path)
+            values[t.path] = payload.strip()
+    return seen, values
+
+
+# Live captures from a test installation (December 2026).
+LIVE_CAPTURES = {
+    "tild": (points.TILD_POINTS, set()),
+    # filt_mode is in CCEI's template but not published by the live unit.
+    "anteavs": (points.ANTEAVS_POINTS, {"filt_mode"}),
+    "phileox": (points.PHILEO_POINTS, set()),
+    "oxeox": (points.OXEO_POINTS, set()),
+}
+
+
+def test_live_captures_cover_points():
+    """Every point of these modules exists in a real capture."""
+    for name, (pts, optional) in LIVE_CAPTURES.items():
+        seen, _ = _seen_paths(name)
+        missing = {p.key for p in pts if not set(p.read_paths) & seen}
+        assert missing <= optional, (name, missing)
+
+
+def test_source_points_read_live_qualifier():
+    for name, key in (("tild", "source_temp"), ("phileox", "source_ph"),
+                      ("oxeox", "source_orp")):
+        seen, _ = _seen_paths(name)
+        pts, _ = LIVE_CAPTURES[name]
+        p = next(p for p in pts if p.key == key)
+        assert p.read_paths[0] in seen, (name, key)
+
+
+def test_model_id_is_first_serial_byte():
+    for name in ("zelix", *LIVE_CAPTURES):
+        _, values = _seen_paths(name)
+        serial = values["s33_r/serial_num/info"]
+        assert int(values["u8_r/model_id/info"]) == int(serial[:2], 16), name
+
+
 def test_generic_point_uses_received_path():
     p = points.generic_point("u16_r/value_temp/value")
     assert p.read_paths == ("u16_r/value_temp/value",) and p.kind == "auto_temp"

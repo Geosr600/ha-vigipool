@@ -1,15 +1,15 @@
 # Matériels et commandes
 
-État de la version 0.7.1. L'intégration gère 13 types de modules CCEI en MQTT local ; 9 acceptent des commandes, 4 sont en lecture seule.
+État de la version 0.7.2. L'intégration gère 13 types de modules CCEI en MQTT local ; 9 acceptent des commandes, 4 sont en lecture seule.
 
 | Module | Préfixe MQTT | Rôle | Commandes | Vérification |
 | --- | --- | --- | --- | --- |
 | [Phileo VP](#phileo-vp) | `phileox` | Régulation pH | Oui | Matériel réel |
 | [Zelia VP](#zelia-vp) | `zelix` | Électrolyseur | Oui | Matériel réel |
 | [Antea OX](#antea-ox) | `anteaox` | Sonde redox | Oui | Matériel réel |
-| [Oxeo VP](#oxeo-vp) | `oxeox` | Chlore liquide | Oui | Relevés kalhimeo |
-| [Tild VP](#tild-vp) | `tild` | Coffret filtration / éclairage | Oui | Relevés kalhimeo |
-| [Antea VS](#antea-vs) | `anteavs` | Pompe à vitesse variable | Oui (mode seul) | Relevés kalhimeo |
+| [Oxeo VP](#oxeo-vp) | `oxeox` | Chlore liquide | Oui | Relevés kalhimeo, capture réelle |
+| [Tild VP](#tild-vp) | `tild` | Coffret filtration / éclairage | Oui | Relevés kalhimeo, capture réelle |
+| [Antea VS](#antea-vs) | `anteavs` | Pompe à vitesse variable | Mode seul, désactivé | Relevés kalhimeo, capture réelle |
 | [Antea M](#antea-m) | `anteam` | Coffret multifonction | Oui | Modèles CCEI |
 | [Daisy pH / Daisy OX](#daisy-ph-et-daisy-ox) | `daisyph` / `daisyox` | Dosage pH / chlore | Oui | Modèles CCEI |
 | [VigiBrio](#vigibrio) | `x312` | Projecteur | Oui | Modèles CCEI |
@@ -18,7 +18,7 @@
 | [VigiW@tt](#vigiwtt-lecture-seule) | `vigiwatt` | Compteur électrique | Non | Modèles CCEI |
 | [Autre module](#module-sans-table) (Tild RC…) | `<type>` | — | Non | Capteurs génériques et bruts |
 
-« Relevés kalhimeo » : tables établies d'après [kalhimeo/ha-tild-vp](https://github.com/kalhimeo/ha-tild-vp), sans test direct.
+« Relevés kalhimeo » : tables établies d'après [kalhimeo/ha-tild-vp](https://github.com/kalhimeo/ha-tild-vp), sans test direct. « Capture réelle » : topics et valeurs vérifiés sur une capture MQTT d'un module installé (décembre 2026), sans test des commandes.
 
 Tous les modules exposent aussi le signal, et selon le cas le firmware, la version matérielle et le numéro de série. Les entités marquées « désactivée » s'activent dans la fiche de l'appareil.
 
@@ -48,8 +48,10 @@ Lecture : pH, mode pH (pH- / pH+), pompe doseuse, débit, injecté aujourd'hui e
 | Dose max par jour | Nombre | 0 à 3 L (pas 0,1) |
 | Priorité pH | Interrupteur | marche / arrêt — désactivée |
 | Mode hivernage | Interrupteur | marche / arrêt — désactivée |
+| Mode spa | Interrupteur | marche / arrêt — désactivée |
+| Cible de calibration redox | Nombre | 200 à 900 mV — désactivée |
 
-Lecture : redox, pompe doseuse, injecté aujourd'hui et total, dose max atteinte, défaut, registre d'erreur ; mise en service de la sonde (désactivée).
+Lecture : redox, pompe doseuse, injecté aujourd'hui et total, dose max atteinte, défaut, registre d'erreur, liaison cloud, mise en service ; mise en service de la sonde, mode redox (code), correction redox et source redox (désactivés).
 
 ### Zelia VP
 
@@ -110,10 +112,12 @@ Lecture : Daisy pH — pompe doseuse, injecté aujourd'hui et total, mode pH (co
 | Vitesse des séquences | Sélecteur | Lente, Normale, Rapide |
 | Éclairage pendant la filtration | Interrupteur | marche / arrêt |
 | Correction de la sonde | Nombre | −3 à +3 °C — désactivée |
+| Mode hivernage | Interrupteur | marche / arrêt |
+| Consigne redox | Nombre | 500 à 800 mV — désactivée (auxiliaire « Régulation Orp ») |
 
 L'interrupteur « Filtration » affiche l'état réel de la pompe (`flow_on`) et commande le forçage (`filt_state`). L'interrupteur auxiliaire ne change que le bit 0 de `aux_conf` ; les autres réglages sont conservés.
 
-Lecture : température de l'eau, statut filtration (causes de marche), état, type et configuration de l'auxiliaire, température mini de l'auxiliaire, couverture fermée, fin de la minuterie d'éclairage, registre d'erreur, mise en service.
+Lecture : température de l'eau, statut filtration (causes de marche), état, type et configuration de l'auxiliaire, température mini de l'auxiliaire, couverture fermée, fin de la minuterie d'éclairage, coucher du soleil, registre d'erreur, liaison cloud, mise en service. Codes bruts désactivés : type d'éclairage, coupure éclairage, contre-lavage, intervalle d'entretien, précision température, sources température et redox.
 
 Programmes hebdomadaires (filtration, auxiliaire, éclairage) : affichés décodés, non modifiables depuis Home Assistant.
 
@@ -136,9 +140,11 @@ Lecture : température, redox, états réels de la filtration, de l'éclairage e
 
 | Commande | Type | Valeurs |
 | --- | --- | --- |
-| Mode filtration | Sélecteur | OFF, ON, PROG, AUTO |
+| Mode filtration | Sélecteur | OFF, ON, PROG, AUTO — désactivée |
 
-Lecture : vitesse de filtration (Arrêt, Éco, Normale, Turbo ; attribut `forcee` quand elle est forcée depuis l'appli), mode skimmer (code), registre d'erreur, identifiant et configuration de la pompe. La vitesse et le skimmer ne sont pas commandables : leurs valeurs d'écriture ne sont pas confirmées.
+Le sélecteur vient des modèles CCEI, mais un Antea VS réel ne publie pas `filt_mode` : il est désactivé par défaut. La vitesse se pilote sans doute par `filt_speed` (129 à 132 = vitesse forcée), ce qui reste à confirmer avant d'en faire une commande.
+
+Lecture : vitesse de filtration (Arrêt, Éco, Normale, Turbo ; attribut `forcee` quand elle est forcée depuis l'appli), mode skimmer (code), registre d'erreur, identifiant et configuration de la pompe, liaison cloud, mise en service. La vitesse et le skimmer ne sont pas commandables : leurs valeurs d'écriture ne sont pas confirmées.
 
 ## Autres modules
 

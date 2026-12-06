@@ -26,7 +26,7 @@ from .const import (
     SIGNAL_NEW_TOPIC,
     SIGNAL_UPDATE,
 )
-from .protocol import build_topic, parse_prefix, parse_topic
+from .protocol import build_topic, format_version, parse_prefix, parse_topic
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -51,7 +51,7 @@ class Module:
 
     @property
     def sw_version(self) -> str | None:
-        return (self.values.get(SW_VERS_PATH) or "").strip() or None
+        return format_version(self.values.get(SW_VERS_PATH))
 
     @property
     def hw_version(self) -> str | None:

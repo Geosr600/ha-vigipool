@@ -44,6 +44,9 @@ class Point:
     #         | "auto_temp" (raw > 60 -> /10, as CCEI does)
     #         | "error_codes" (bit n = En, Zelia)
     #         | "error_bits" (bit list; bit 31 = daily max dose, Phileo/Oxeo)
+    #         | "version" (sw_vers read in hex: 1328 = 0x530 -> "5.30")
+    #         | "flags" (bit field: labels of value_map / flag_off_labels)
+    #         | "schedule" (weekly programme frame, decoded in attributes)
     kind: str = "number"
     value_map: dict[int, str] = field(default_factory=dict)  # enum/select
     # binary_sensor
@@ -67,12 +70,29 @@ class Point:
     # (e.g. the configured type of an auxiliary output).
     label_paths: tuple[str, ...] = ()
     label_map: dict[int, str] = field(default_factory=dict)
+    # Other data types the same point may be published with (Tild VP:
+    # filt_state is u8_w in CCEI's templates, u16_w on live boxes). Read on
+    # all of them; written on the one actually seen (dtype by default).
+    alt_dtypes: tuple[str, ...] = ()
+    # flags: labels for clear bits, and state when no label applies
+    flag_off_labels: dict[int, str] = field(default_factory=dict)
+    zero_label: str = "Aucun"
 
     @property
     def read_paths(self) -> tuple[str, ...]:
         if self.state_paths:
             return self.state_paths
-        return tuple(f"{self.dtype}/{self.mqtt_name}/{q}" for q in self.qualifiers)
+        return tuple(
+            f"{d}/{self.mqtt_name}/{q}"
+            for q in self.qualifiers
+            for d in (self.dtype, *self.alt_dtypes)
+        )
+
+    @property
+    def write_candidates(self) -> tuple[str, ...]:
+        """Write paths by priority: the one already reported is used."""
+        _, name, qualifier = self.write_path
+        return tuple(f"{d}/{name}/{qualifier}" for d in (self.dtype, *self.alt_dtypes))
 
     @property
     def write_path_str(self) -> str:
@@ -94,7 +114,7 @@ def _common(*, rssi: bool = True, firmware: bool = True) -> tuple[Point, ...]:
                          state_class="measurement", category="diagnostic"))
     if firmware:
         pts.append(Point("sw_vers", "Firmware", "sensor", "u16_r", "sw_vers",
-                         ("info",), kind="text", category="diagnostic"))
+                         ("info",), kind="version", category="diagnostic"))
     pts.append(Point("serial_num", "Numéro de série", "sensor", "s33_r",
                      "serial_num", ("info",), kind="text", category="diagnostic",
                      enabled_default=False))
@@ -160,7 +180,7 @@ PHILEO_POINTS: tuple[Point, ...] = (
           unit="dBm", device_class="signal_strength", state_class="measurement",
           category="diagnostic"),
     Point("sw_vers", "Firmware", "sensor", "u16_r", "sw_vers", ("info",),
-          kind="text", category="diagnostic"),
+          kind="version", category="diagnostic"),
     # Probe calibration. The pH offset is read-only: its raw scale is not
     # confirmed, and a wrong write would skew acid dosing.
     Point("ph_calibration_target", "Cible de calibration pH", "number", "u16_w",
@@ -210,7 +230,7 @@ OXEO_POINTS: tuple[Point, ...] = (
           device_class="signal_strength", state_class="measurement",
           category="diagnostic"),
     Point("sw_vers", "Firmware", "sensor", "u16_r", "sw_vers", ("info",),
-          kind="text", category="diagnostic"),
+          kind="version", category="diagnostic"),
 )
 
 # ---------------------------------------------------------------------------
@@ -290,7 +310,7 @@ ZELIA_POINTS: tuple[Point, ...] = (
           device_class="signal_strength", state_class="measurement",
           category="diagnostic"),
     Point("sw_vers", "Firmware", "sensor", "u16_r", "sw_vers", ("info",),
-          kind="text", category="diagnostic"),
+          kind="version", category="diagnostic"),
     Point("cell_type", "Type de cellule (code)", "sensor", "u8_r", "cell_type",
           ("value",), category="diagnostic", precision=0, enabled_default=False),
     # Raw, read-only: units/scales of these settings are not confirmed.
@@ -369,7 +389,7 @@ ANTEAM_AUX1_TYPE_MAP = {1: "Traitement", 2: "Chauffage", 3: "Surpresseur",
 TILD_AUX_STATE_MAP = {0: "Arrêt", 1: "Asservi à la filtration",
                       2: "Consigne de température atteinte",
                       3: "Sous la température mini", 4: "Démarrage imminent",
-                      5: "Mesure redox incorrecte"}
+                      5: "Mesure redox incorrecte", 16: "Arrêt (code 16)"}
 
 # State-only data points ("u8_r"): qualifier not documented, both tried.
 def _state(dtype: str, name: str) -> tuple[str, ...]:
@@ -391,6 +411,20 @@ def _light_settings() -> tuple[Point, ...]:
 
 _TILD_AUX_TYPE = _state("u8_w", "aux_type")[::-1]  # written setting: info first
 
+# filt_state bit field, observed on a live Tild VP (kalhimeo/ha-tild-vp);
+# bits 2 and 4 are probable.
+TILD_FILT_FLAGS = {0: "Marche continue", 1: "Programme en cours",
+                   2: "Hors-gel", 3: "Forcée par l'auxiliaire",
+                   4: "Contact externe", 5: "Interrupteur du coffret sur OFF"}
+# aux_conf bit field (same source).
+TILD_AUX_CONF_FLAGS = {0: "Marche continue", 1: "Asservi à la filtration",
+                       2: "Force la filtration", 3: "Régulation par le Tild",
+                       4: "Condition température mini",
+                       5: "Condition consigne redox"}
+TILD_FROST_MAP = {255: "Désactivé", 0: "0 °C", 1: "1 °C", 2: "2 °C"}
+# filt_state: u8_w in CCEI's templates, u16_w on live boxes.
+_FILT_STATE = ("u16_w/filt_state/info", "u8_w/filt_state/info")
+
 TILD_POINTS: tuple[Point, ...] = (
     Point("water_temp", "Température de l'eau", "sensor", "u16_r", "value_temp",
           ("value",), divisor=10, filter_sentinel=True, unit="°C",
@@ -398,19 +432,21 @@ TILD_POINTS: tuple[Point, ...] = (
     # filt_state is the manual forcing command / cause register; the pump
     # actually runs when flow_on = 1 (as shown by CCEI's Jeedom plugin).
     # Falls back to filt_state if the box never publishes flow_on.
-    Point("filtration", "Filtration", "switch", "u8_w", "filt_state", ("info",),
-          state_paths=(*_state("u8_r", "flow_on"), "u8_w/filt_state/info"),
+    Point("filtration", "Filtration", "switch", "u16_w", "filt_state", ("info",),
+          alt_dtypes=("u8_w",),
+          state_paths=(*_state("u8_r", "flow_on"), *_FILT_STATE),
           icon="mdi:pump"),
-    Point("filt_state", "Forçage filtration (code)", "sensor", "u8_w",
-          "filt_state", ("info",), category="diagnostic", precision=0),
+    Point("filt_state", "Statut filtration", "sensor", "u16_w", "filt_state",
+          ("info",), alt_dtypes=("u8_w",), kind="flags",
+          value_map=TILD_FILT_FLAGS, zero_label="Arrêt", icon="mdi:pump"),
     # Pool cover contact wired to the Tild (1 = closed), u8_r in CCEI's
     # Jeedom plugin. Stays "unknown" on boxes without a cover contact.
     Point("cover", "Couverture fermée", "binary_sensor", "u8_r", "couv_on",
           state_paths=_state("u8_r", "couv_on"), icon="mdi:pool"),
-    # aux_conf is a bit field (bit 0 on/off, bit 1 slaved to filtration,
-    # bit 2 priority, ...): only bit 0 is switched, the others are kept.
-    Point("auxiliary", "Auxiliaire", "switch", "u16_w", "aux_conf", ("info",),
-          bit=0, icon="mdi:power-socket-eu",
+    # aux_conf is a bit field (see TILD_AUX_CONF_FLAGS). Bit 0 switches
+    # between continuous run and the weekly programme; the other bits are kept.
+    Point("auxiliary", "Marche continue auxiliaire", "switch", "u16_w",
+          "aux_conf", ("info",), bit=0, icon="mdi:power-socket-eu",
           label_paths=_TILD_AUX_TYPE, label_map=TILD_AUX_TYPE_MAP),
     Point("aux_state", "État auxiliaire", "sensor", "u8_r", "aux_state",
           ("value", "info"), kind="enum", value_map=TILD_AUX_STATE_MAP,
@@ -418,12 +454,50 @@ TILD_POINTS: tuple[Point, ...] = (
     Point("aux_type", "Type d'auxiliaire", "sensor", "u8_w", "aux_type",
           ("info",), kind="enum", value_map={**TILD_AUX_TYPE_MAP, 5: "Auxiliaire"},
           category="diagnostic"),
-    Point("aux_conf", "Configuration auxiliaire (brut)", "sensor", "u16_w",
-          "aux_conf", ("info",), category="diagnostic", precision=0,
+    Point("aux_conf", "Configuration auxiliaire", "sensor", "u16_w",
+          "aux_conf", ("info",), kind="flags", value_map=TILD_AUX_CONF_FLAGS,
+          flag_off_labels={0: "Programme"}, category="diagnostic"),
+    # Heat pump / heating setpoint (auxiliary of type "Chauffage")
+    Point("temp_setpoint", "Consigne de température", "number", "u16_w",
+          "consigne_temp", ("consigne", "info"), write_qualifier="consigne",
+          divisor=10, filter_sentinel=True, unit="°C", device_class="temperature",
+          min_value=10, max_value=40, step=1, category="config",
+          icon="mdi:thermometer-water"),
+    Point("aux_min_temp", "Température mini de l'auxiliaire", "sensor", "u16_w",
+          "aux_min_temp", ("info",), divisor=10, filter_sentinel=True,
+          unit="°C", device_class="temperature", category="diagnostic",
+          precision=1),
+    Point("aux_temp_hyst", "Hystérésis auxiliaire (brut)", "sensor", "u8_w",
+          "aux_temp_hyst", ("info",), category="diagnostic", precision=0,
           enabled_default=False),
+    Point("frost_free", "Protection hors-gel", "select", "u8_w", "frost_free",
+          ("info",), value_map=TILD_FROST_MAP, category="config",
+          icon="mdi:snowflake-thermometer"),
+    # Scale observed on one box only: disabled by default.
+    Point("temp_adjust", "Correction de la sonde", "number", "i8_w",
+          "temp_adjust", ("info",), divisor=10, unit="°C",
+          device_class="temperature", min_value=-3, max_value=3, step=0.5,
+          category="config", enabled_default=False),
     Point("light", "Éclairage", "light", "u8_w", "light_state", ("info",)),
     *_light_settings(),
-    *_common(firmware=False),
+    Point("filt_light_force", "Éclairage pendant la filtration", "switch",
+          "u8_w", "filt_light_force", ("info",), category="config",
+          icon="mdi:lightbulb-auto"),
+    Point("light_timer", "Fin de la minuterie d'éclairage", "sensor", "u32_w",
+          "light_timer", ("info",), kind="timestamp", device_class="timestamp",
+          icon="mdi:timer-outline"),
+    # Weekly programmes, read-only (writing waits for tests on a live box).
+    Point("filt_sched", "Programme filtration", "sensor", "s128_w",
+          "filt_sched", ("info",), kind="schedule", icon="mdi:calendar-clock"),
+    Point("aux_sched", "Programme auxiliaire", "sensor", "s44_w", "aux_sched",
+          ("info",), kind="schedule", icon="mdi:calendar-clock",
+          label_paths=_TILD_AUX_TYPE, label_map=TILD_AUX_TYPE_MAP),
+    Point("light_sched", "Programme éclairage", "sensor", "s44_w",
+          "light_sched", ("info",), kind="schedule", icon="mdi:calendar-clock"),
+    Point("error", "Registre d'erreur", "sensor", "u32_r", "error", ("info",),
+          kind="error_bits", category="diagnostic"),
+    _DATE_MES, _HW_VERS,
+    *_common(),
 )
 
 OFIX_POINTS: tuple[Point, ...] = (
@@ -629,7 +703,7 @@ GENERIC_FIELDS: dict[str, Point] = {
     "rssi": Point("rssi", "Signal", "sensor", "", "rssi", unit="dBm",
                   device_class="signal_strength", state_class="measurement",
                   category="diagnostic"),
-    "sw_vers": Point("sw_vers", "Firmware", "sensor", "", "sw_vers", kind="text",
+    "sw_vers": Point("sw_vers", "Firmware", "sensor", "", "sw_vers", kind="version",
                      category="diagnostic"),
     "hw_vers": Point("hw_vers", "Version matérielle", "sensor", "", "hw_vers",
                      kind="text", category="diagnostic"),

@@ -21,7 +21,7 @@ from .const import (
 )
 from .hub import Module, VigipoolHub
 from .points import Point, points_for
-from .protocol import is_sentinel, parse_number
+from .protocol import is_sentinel, parse_number, to_signed
 
 _CATEGORIES = {"diagnostic": EntityCategory.DIAGNOSTIC, "config": EntityCategory.CONFIG}
 
@@ -117,7 +117,7 @@ class VigipoolPointEntity(VigipoolEntity):
 
     def raw_number(self) -> float | None:
         """Latest valid numeric raw value (sentinels keep the previous value)."""
-        raw = parse_number(self.raw_text())
+        raw = to_signed(parse_number(self.raw_text()), self.point.dtype)
         if raw is None:
             return self._last_valid_raw
         if self.point.filter_sentinel and is_sentinel(raw):
@@ -146,11 +146,19 @@ class VigipoolPointEntity(VigipoolEntity):
         for path in paths:
             if path in values:
                 return path
-        write = self.point.write_path_str
+        write = self.write_path_str()
         return write if write in paths else paths[0]
 
+    def write_path_str(self) -> str:
+        """Write path: the data type the module actually publishes, if seen."""
+        values = self.module.values
+        for path in self.point.write_candidates:
+            if path in values:
+                return path
+        return self.point.write_path_str
+
     async def async_write_raw(self, raw: int) -> None:
-        dtype, name, qualifier = self.point.write_path
+        dtype, name, qualifier = self.write_path_str().split("/")
         await self.hub.async_publish(
             self.module.prefix, dtype, name, qualifier, raw,
             optimistic_paths=(self._optimistic_path(),),

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from homeassistant.components.number import NumberEntity, NumberMode
+from homeassistant.components.number import NumberDeviceClass, NumberEntity, NumberMode
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
@@ -29,6 +29,8 @@ class VigipoolNumber(VigipoolPointEntity, NumberEntity):
         self._attr_mode = NumberMode(point.number_mode)
         if point.unit:
             self._attr_native_unit_of_measurement = point.unit
+        if point.device_class:
+            self._attr_device_class = NumberDeviceClass(point.device_class)
 
     def _refresh(self) -> None:
         self._attr_native_value = self.scaled()

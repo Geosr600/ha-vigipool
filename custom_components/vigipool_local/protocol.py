@@ -108,3 +108,134 @@ def error_bits(raw: float | None) -> list[int] | None:
 def is_writable_dtype(dtype: str) -> bool:
     """Data types ending in "_w" accept "desired" publishes."""
     return dtype.endswith("_w")
+
+
+def to_signed(raw: float | None, dtype: str) -> float | None:
+    """Two's complement for i8/i16/i32 values published as unsigned."""
+    if raw is None or not dtype.startswith("i"):
+        return raw
+    bits = {"i8": 8, "i16": 16, "i32": 32}.get(dtype.split("_", 1)[0])
+    if bits is None or not float(raw).is_integer():
+        return raw
+    value = int(raw)
+    if (1 << (bits - 1)) <= value < (1 << bits):
+        return float(value - (1 << bits))
+    return raw
+
+
+def format_version(payload: str | None) -> str | None:
+    """Firmware version as the Vigipool app shows it.
+
+    sw_vers is read in hexadecimal, as in CCEI's own templates
+    (``float('%0x' % value) / 100``): 1328 = 0x530 -> "5.30".
+    Anything else is returned as received.
+    """
+    if payload is None:
+        return None
+    text = payload.strip()
+    if not text:
+        return None
+    try:
+        value = int(float(text))
+    except ValueError:
+        return text
+    digits = f"{value:x}"
+    if not digits.isdigit():
+        return text
+    number = int(digits)
+    return f"{number // 100}.{number % 100:02d}"
+
+
+# --------------------------------------------------------------------------
+# Weekly programmes (Tild VP: filt_sched s128_w, aux_sched / light_sched s44_w)
+#
+# Hex string: 1 byte = number of programmes, then for each programme:
+#   days      bit 7 = programme active, bit 0 = Sunday ... bit 6 = Saturday
+#   thermo    01 = thermoregulated (filtration only)
+#   speed     00 auto, 01 eco, 02 normal, 03 turbo (filtration only)
+#   count     number of time slots (0-3)
+#   slots     count x (start, end), in quarters of an hour (0-96)
+# Layout decoded by kalhimeo on a live Tild VP (github.com/kalhimeo/ha-tild-vp).
+# --------------------------------------------------------------------------
+SCHEDULE_DAYS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
+# Bit of each day in the "days" byte, in SCHEDULE_DAYS order.
+_DAY_BITS = (1, 2, 3, 4, 5, 6, 0)
+SCHEDULE_SPEEDS = {0: "Auto", 1: "Éco", 2: "Normale", 3: "Turbo"}
+
+
+def _quarter(value: int) -> str:
+    return f"{value // 4:02d}:{(value % 4) * 15:02d}"
+
+
+def decode_schedule(payload: str | None) -> list[dict] | None:
+    """Decode a weekly programme frame; None if it does not follow the layout."""
+    if payload is None:
+        return None
+    text = payload.strip()
+    if text[:2].lower() == "0x":
+        text = text[2:]
+    if not text or len(text) % 2:
+        return None
+    try:
+        data = bytes.fromhex(text)
+    except ValueError:
+        return None
+    count, pos, programmes = data[0], 1, []
+    if count > 8:
+        return None
+    for _ in range(count):
+        if pos + 4 > len(data):
+            return None
+        days, thermo, speed, slots = data[pos : pos + 4]
+        pos += 4
+        if slots > 8 or pos + 2 * slots > len(data):
+            return None
+        ranges = []
+        for _ in range(slots):
+            start, end = data[pos], data[pos + 1]
+            pos += 2
+            if start > 96 or end > 96:
+                return None
+            ranges.append({"debut": _quarter(start), "fin": _quarter(end)})
+        programmes.append({
+            "actif": bool(days & 0x80),
+            "jours": [d for d, bit in zip(SCHEDULE_DAYS, _DAY_BITS) if days & (1 << bit)],
+            "thermoregule": thermo == 1,
+            "vitesse": SCHEDULE_SPEEDS.get(speed, f"code {speed}"),
+            "creneaux": ranges,
+        })
+    return programmes
+
+
+def schedule_summary(programmes: list[dict]) -> str:
+    """Short state text, e.g. "P1 08:00-12:00, 14:00-18:00 · P2 inactif"."""
+    if not programmes:
+        return "Aucun programme"
+    parts = []
+    for i, prog in enumerate(programmes, 1):
+        if not prog["actif"]:
+            parts.append(f"P{i} inactif")
+        elif not prog["creneaux"]:
+            parts.append(f"P{i} sans créneau")
+        else:
+            slots = ", ".join(f"{s['debut']}-{s['fin']}" for s in prog["creneaux"])
+            parts.append(f"P{i} {slots}")
+    return " · ".join(parts)[:255]
+
+
+def decode_flags(raw: float | None, labels: dict[int, str],
+                 off_labels: dict[int, str] | None = None) -> list[str] | None:
+    """Labels of a bit field: set bits from labels, clear bits from off_labels."""
+    if raw is None:
+        return None
+    value = int(raw)
+    out = []
+    for bit in sorted(set(labels) | set(off_labels or {})):
+        if value & (1 << bit):
+            if bit in labels:
+                out.append(labels[bit])
+        elif off_labels and bit in off_labels:
+            out.append(off_labels[bit])
+    known = set(labels) | set(off_labels or {})
+    out += [f"bit {b}" for b in range(32) if value & (1 << b) and b not in known]
+    return out

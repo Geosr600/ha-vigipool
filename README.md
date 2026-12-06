@@ -16,7 +16,7 @@ Dans l'univers Vigipool, un seul appareil est connecté au Wi-Fi : la **centrale
 | Zelia VP (électrolyseur) | `zelix` | température, production, mode, choc, puissance, durées, dureté de l'eau, conductivité, courant/tension, défauts, type de cellule, liaison cloud |
 | Antea OX (sonde redox) | `anteaox` | ORP, débit, hivernage, calibration, date de mise en service, défauts, liaison cloud |
 | Oxeo VP (chlore liquide) | `oxeox` | ORP, consigne, pompe, volumes, défauts |
-| Tild VP | `tild` | température, filtration (état réel de la pompe), auxiliaire (type, état), couverture, éclairage, couleur / séquence, intensité, vitesse |
+| Tild VP | `tild` | température, filtration (état réel de la pompe, statut décodé), auxiliaire (type, état, configuration, marche continue), consigne de température, hors-gel, couverture, éclairage, couleur / séquence, intensité, vitesse, programmes hebdomadaires (lecture seule) |
 | Ofix VP | `ziphox` | pH, ORP, température, débit |
 | Daisy pH / Daisy OX | `daisyph` / `daisyox` | consignes, injection, volumes, bidon, dose max |
 | Antea M / Antea VS | `anteam` / `anteavs` | température, ORP, consigne, modes et états filtration/éclairage/aux, couleur / séquence, type d'auxiliaire, vitesse pompe |
@@ -65,10 +65,14 @@ Exemple : `phileox_A0B765F996AC/u16_r/value_ph/value/reported` → `728` (pH 7,2
 
 Les valeurs 65534/65535 signifient « invalide / non configuré » et sont ignorées sur les mesures et consignes.
 
+Les programmes hebdomadaires du Tild VP (`filt_sched`, `aux_sched`, `light_sched`) sont des trames hexadécimales : nombre de programmes, puis pour chacun les jours (bit 7 = actif, bit 0 = dimanche … bit 6 = samedi), thermorégulé, vitesse, nombre de créneaux et les créneaux en quarts d'heure. L'intégration les affiche décodés, sans les modifier.
+
 Les **diagnostics** de l'intégration (*Télécharger les diagnostics*) contiennent tous les topics vus par module — pratique pour cartographier un nouveau module.
 
 
 ## Crédits
+
+Relevés du Tild VP sur matériel réel (types de données, bits de `filt_state` / `aux_conf`, format des programmes) : [kalhimeo/ha-tild-vp](https://github.com/kalhimeo/ha-tild-vp).
 
 Tables de points adaptées de projets sous licence MIT :
 - [TomTuTHub/tomtut-pool-dosing-vigipool](https://github.com/TomTuTHub/tomtut-pool-dosing-vigipool) (Phileo VP / Oxeo VP)

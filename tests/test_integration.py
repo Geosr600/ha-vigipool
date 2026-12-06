@@ -215,13 +215,13 @@ async def test_extra_points_and_device_versions(hass: HomeAssistant) -> None:
 
     devices = dr.async_get(hass)
     phileo_dev = devices.async_get_device(identifiers={(DOMAIN, PHILEO)})
-    assert phileo_dev.sw_version == "1328" and phileo_dev.hw_version == "1"
-    assert devices.async_get_device(identifiers={(DOMAIN, zelia)}).sw_version == "832"
+    assert phileo_dev.sw_version == "5.30" and phileo_dev.hw_version == "1"
+    assert devices.async_get_device(identifiers={(DOMAIN, zelia)}).sw_version == "3.40"
 
     # A firmware update is mirrored on the existing device
     _feed(hub, [f"{PHILEO}/u16_r/sw_vers/info/reported 1330"])
     await hass.async_block_till_done()
-    assert devices.async_get_device(identifiers={(DOMAIN, PHILEO)}).sw_version == "1330"
+    assert devices.async_get_device(identifiers={(DOMAIN, PHILEO)}).sw_version == "5.32"
 
     with patch("custom_components.vigipool_local.hub.VigipoolHub.async_stop", AsyncMock()):
         assert await hass.config_entries.async_unload(entry.entry_id)
@@ -387,7 +387,7 @@ async def test_tild_filtration_aux_and_light(hass: HomeAssistant) -> None:
     _feed(hub, [
         f"{TILD}/u16_r/value_temp/value/reported 112",
         f"{TILD}/u8_w/filt_state/info/reported 0",
-        f"{TILD}/u16_w/aux_conf/info/reported 6",  # slaved + priority, off
+        f"{TILD}/u16_w/aux_conf/info/reported 6",  # slaved + forces filtration, programme
         f"{TILD}/u8_w/aux_type/info/reported 3",
         f"{TILD}/u8_w/light_state/info/reported 0",
         f"{TILD}/u8_w/light_code/info/reported 17",
@@ -414,7 +414,7 @@ async def test_tild_filtration_aux_and_light(hass: HomeAssistant) -> None:
     aux = _eid(hass, "switch", TILD, "auxiliary")
     state = hass.states.get(aux)
     assert state.state == "off"  # bit 0 clear even though aux_conf = 6
-    assert state.attributes["friendly_name"].endswith("Auxiliaire (Traitement)")
+    assert state.attributes["friendly_name"].endswith("Marche continue auxiliaire (Traitement)")
 
     sent = []
 
@@ -433,6 +433,76 @@ async def test_tild_filtration_aux_and_light(hass: HomeAssistant) -> None:
     assert ("u16_w", "aux_conf", "info", 7) in sent
     assert ("u8_w", "filt_state", "info", 1) in sent
     assert ("u8_w", "light_code", "info", 3) in sent
+
+
+async def test_tild_live_box_u16_filt_state_and_new_points(hass: HomeAssistant) -> None:
+    """Topics as published by a live Tild VP (kalhimeo/ha-tild-vp)."""
+    entry, hub = await _setup(hass)
+    _feed(hub, [
+        f"{TILD}/u16_w/filt_state/info/reported 10",  # programme + forced by aux
+        f"{TILD}/u16_w/aux_conf/info/reported 10",
+        f"{TILD}/u16_w/consigne_temp/consigne/reported 280",
+        f"{TILD}/u8_w/frost_free/info/reported 255",
+        f"{TILD}/i8_w/temp_adjust/info/reported 251",  # -5 sent unsigned
+        f"{TILD}/u16_w/aux_min_temp/info/reported 150",
+        f"{TILD}/u16_r/sw_vers/info/reported 258",
+        f"{TILD}/u8_w/filt_light_force/info/reported 1",
+        f"{TILD}/s128_w/filt_sched/info/reported 02830103022030304800010000",
+        f"{TILD}/s44_w/aux_sched/info/reported 02",
+        f"{TILD}/s44_w/light_sched/info/reported zz",
+    ])
+    await hass.async_block_till_done()
+
+    filt = _eid(hass, "switch", TILD, "filtration")
+    assert hass.states.get(filt).state == "on"  # filt_state fallback, no flow_on
+    status = hass.states.get(_eid(hass, "sensor", TILD, "filt_state"))
+    assert status.state == "Programme en cours, Forcée par l'auxiliaire"
+    assert status.attributes["bits"] == [1, 3]
+    conf = hass.states.get(_eid(hass, "sensor", TILD, "aux_conf"))
+    assert conf.state == "Programme, Asservi à la filtration, Régulation par le Tild"
+    assert hass.states.get(_eid(hass, "number", TILD, "temp_setpoint")).state == "28.0"
+    assert hass.states.get(_eid(hass, "select", TILD, "frost_free")).state == "Désactivé"
+    assert hass.states.get(_eid(hass, "sensor", TILD, "aux_min_temp")).state == "15.0"
+    assert hass.states.get(_eid(hass, "sensor", TILD, "sw_vers")).state == "1.02"
+    assert hass.states.get(_eid(hass, "switch", TILD, "filt_light_force")).state == "on"
+
+    sched = hass.states.get(_eid(hass, "sensor", TILD, "filt_sched"))
+    assert sched.state == "P1 08:00-12:00, 12:00-18:00 · P2 inactif"
+    p1, p2 = sched.attributes["programmes"]
+    assert p1["jours"] == ["lundi", "dimanche"] and p1["vitesse"] == "Turbo"
+    assert p1["thermoregule"] is True and p2["actif"] is False
+    assert hass.states.get(_eid(hass, "sensor", TILD, "aux_sched")).state == "Format inconnu"
+    assert hass.states.get(_eid(hass, "sensor", TILD, "light_sched")).state == "Format inconnu"
+
+    # Disabled by default (scale seen on one box only)
+    adj = er.async_get(hass).async_get(_eid(hass, "number", TILD, "temp_adjust"))
+    assert adj.disabled_by is not None
+
+    sent = []
+
+    async def fake_publish(prefix, dtype, name, qualifier, raw, optimistic_paths=()):
+        sent.append((dtype, name, qualifier, raw))
+
+    with patch.object(hub, "async_publish", side_effect=fake_publish):
+        await hass.services.async_call("switch", "turn_on", {"entity_id": filt}, blocking=True)
+        await hass.services.async_call(
+            "switch", "turn_on", {"entity_id": _eid(hass, "switch", TILD, "auxiliary")},
+            blocking=True,
+        )
+        await hass.services.async_call(
+            "number", "set_value",
+            {"entity_id": _eid(hass, "number", TILD, "temp_setpoint"), "value": 27},
+            blocking=True,
+        )
+        await hass.services.async_call(
+            "select", "select_option",
+            {"entity_id": _eid(hass, "select", TILD, "frost_free"), "option": "1 °C"},
+            blocking=True,
+        )
+    assert ("u16_w", "filt_state", "info", 1) in sent  # dtype seen on the box
+    assert ("u16_w", "aux_conf", "info", 11) in sent
+    assert ("u16_w", "consigne_temp", "consigne", 270) in sent
+    assert ("u8_w", "frost_free", "info", 1) in sent
 
 
 async def test_tild_aux_unknown_value_is_not_written(hass: HomeAssistant) -> None:

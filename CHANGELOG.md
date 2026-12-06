@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.0b1
+Version bêta : les nouveautés Tild VP n'ont pas encore été testées sur un coffret réel. Retours bienvenus dans les issues.
+- Tild VP : `filt_state` est lu en `u16_w` (coffrets réels) comme en `u8_w` (modèles CCEI), et la commande part sur le type réellement publié. L'interrupteur « Filtration » pouvait auparavant envoyer sa commande sur un topic ignoré par le coffret.
+- Tild VP : le capteur « Statut filtration » décode les causes de marche (programme, marche continue, forçage par l'auxiliaire, interrupteur du coffret sur OFF…).
+- Tild VP : l'interrupteur « Auxiliaire » devient « Marche continue auxiliaire », ce que fait réellement le bit 0 de `aux_conf` ; capteur « Configuration auxiliaire » décodé.
+- Tild VP : consigne de température (PAC / chauffage), protection hors-gel, éclairage pendant la filtration, fin de la minuterie d'éclairage, température mini de l'auxiliaire, registre d'erreur, firmware, version matérielle, date de mise en service. Correction de la sonde et hystérésis désactivées par défaut.
+- Tild VP : programmes hebdomadaires de filtration, d'auxiliaire et d'éclairage décodés en lecture seule (créneaux, jours, vitesse dans les attributs).
+- Tous les modules : firmware affiché comme dans l'appli (1328 → 5.30), aussi dans la fiche de l'appareil.
+- Valeurs signées (`i8`, `i16`) correctement lues quand le module les publie non signées.
+- Crédits : relevés du Tild VP et format des programmes par [kalhimeo/ha-tild-vp](https://github.com/kalhimeo/ha-tild-vp).
+
 ## 0.6.1
 - Tild VP : nouveau capteur « Couverture fermée » (`couv_on`), pour les coffrets reliés au contact du volet roulant.
 

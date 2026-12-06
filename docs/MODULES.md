@@ -1,6 +1,6 @@
 # Matériels et commandes
 
-État de la version 0.7.3. L'intégration gère 13 types de modules CCEI en MQTT local ; 9 acceptent des commandes, 4 sont en lecture seule.
+État de la version 0.7.4. L'intégration gère 13 types de modules CCEI en MQTT local ; 9 acceptent des commandes, 4 sont en lecture seule.
 
 | Module | Préfixe MQTT | Rôle | Commandes | Vérification |
 | --- | --- | --- | --- | --- |

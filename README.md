@@ -12,20 +12,23 @@ Dans l'univers Vigipool, un seul appareil est connecté au Wi-Fi : la **centrale
 
 | Module | Préfixe MQTT | Prise en charge |
 |---|---|---|
-| Phileo VP (régulation pH) | `phileox` | pH, consigne, pompe, débit, volumes injectés, bidon, dose max, défauts, modes spa/hivernage, calibration, dates de mise en service, liaison cloud |
+| Phileo VP (régulation pH) | `phileox` | pH, consigne, mode (pH- / pH+), pompe, débit, volumes injectés, bidon, dose max, défauts, modes spa/hivernage, calibration, dates de mise en service, liaison cloud |
 | Zelia VP (électrolyseur) | `zelix` | température, production, mode, choc, puissance, durées, dureté de l'eau, conductivité, courant/tension, défauts, type de cellule, liaison cloud |
 | Antea OX (sonde redox) | `anteaox` | ORP, débit, hivernage, calibration, date de mise en service, défauts, liaison cloud |
-| Oxeo VP (chlore liquide) | `oxeox` | ORP, consigne, pompe, volumes, défauts, priorité pH, hivernage, date de mise en service de la sonde |
-| Tild VP | `tild` | température, filtration (état réel de la pompe, statut décodé), auxiliaire (type, état, configuration, marche continue), consigne de température, hors-gel, couverture, éclairage, couleur / séquence, intensité, vitesse, programmes hebdomadaires (lecture seule) |
+| Oxeo VP (chlore liquide) | `oxeox` | ORP, consigne, pompe, volumes, défauts, priorité pH, hivernage, date de mise en service de la sonde, version matérielle, numéro de série |
+| Tild VP | `tild` | température, filtration (état réel de la pompe, statut décodé), auxiliaire (type, état, configuration, marche continue), consigne de température, hors-gel, couverture, éclairage, couleur / séquence, intensité, vitesse, éclairage pendant la filtration, minuterie d'éclairage, programmes hebdomadaires de filtration / auxiliaire / éclairage (lecture seule), registre d'erreur |
 | Ofix VP | `ziphox` | pH, ORP, température, débit |
 | Daisy pH / Daisy OX | `daisyph` / `daisyox` | consignes, injection, volumes, bidon, dose max |
-| Antea M / Antea VS | `anteam` / `anteavs` | température, ORP, consigne, modes et états filtration/éclairage/aux, couleur / séquence, type d'auxiliaire, vitesse pompe |
+| Antea M | `anteam` | température, ORP, consigne, modes et états filtration/éclairage/aux, couleur / séquence, type d'auxiliaire |
+| Antea VS | `anteavs` | mode de filtration, vitesse de la pompe en clair (Arrêt, Éco, Normale, Turbo, forcée ou non), skimmer, registre d'erreur |
 | Lynx VP | `lynx` | injection, volumes |
 | VigiBrio | `x312` | projecteur (on/off, luminosité), vitesse, minuterie |
 | VigiW@tt | `vigiwatt` | puissance, courant, tension, fréquence, facteur de puissance |
 | Autre module (Tild RC…) | `<type>` | catalogue générique (température, pH, ORP, débit, signal…) + **capteurs bruts** pour le reste |
 
-Seuls Phileo VP, Zelia VP et Antea OX ont été vérifiés sur du matériel réel ; les autres tables viennent des modèles et du plugin Jeedom publiés par CCEI ([developer-ccei-pool](https://github.com/developer-ccei-pool)).
+Phileo VP, Zelia VP et Antea OX ont été vérifiés sur du matériel réel. Les tables du Tild VP, de l'Oxeo VP et de l'Antea VS s'appuient sur les relevés d'un utilisateur équipé ([kalhimeo/ha-tild-vp](https://github.com/kalhimeo/ha-tild-vp)), sans test direct : les retours sont bienvenus dans les [issues](https://github.com/Geosr600/ha-vigipool/issues). Les autres tables viennent des modèles et du plugin Jeedom publiés par CCEI ([developer-ccei-pool](https://github.com/developer-ccei-pool)).
+
+Les réglages peu courants ou dont l'échelle n'est pas confirmée (calibrations, correction de sonde, valeurs brutes, compléments Oxeo VP) sont créés **désactivés** : ils s'activent dans la fiche de l'appareil. Le firmware s'affiche comme dans l'appli Vigipool (par ex. 5.30).
 
 ## Installation (HACS)
 
@@ -72,7 +75,7 @@ Les **diagnostics** de l'intégration (*Télécharger les diagnostics*) contienn
 
 ## Crédits
 
-Relevés du Tild VP sur matériel réel (types de données, bits de `filt_state` / `aux_conf`, format des programmes) : [kalhimeo/ha-tild-vp](https://github.com/kalhimeo/ha-tild-vp).
+Relevés sur matériel réel du Tild VP (types de données, bits de `filt_state` / `aux_conf`, format des programmes), de l'Oxeo VP et de l'Antea VS (codes de vitesse) : [kalhimeo/ha-tild-vp](https://github.com/kalhimeo/ha-tild-vp).
 
 Tables de points adaptées de projets sous licence MIT :
 - [TomTuTHub/tomtut-pool-dosing-vigipool](https://github.com/TomTuTHub/tomtut-pool-dosing-vigipool) (Phileo VP / Oxeo VP)

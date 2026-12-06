@@ -32,7 +32,9 @@ class VigipoolSwitch(VigipoolPointEntity, SwitchEntity):
 
     async def _write(self, on: bool) -> None:
         bit = self.point.bit
-        if bit is None:
+        if self.point.switch_raw is not None:
+            raw = self.point.switch_raw[1 if on else 0]
+        elif bit is None:
             raw = 1 if on else 0
         else:
             # Bit field: change one bit, keep the rest of the configuration.

@@ -22,7 +22,9 @@ async def async_setup_entry(
 class VigipoolSelect(VigipoolPointEntity, SelectEntity):
     def __init__(self, hub: VigipoolHub, module: Module, point: Point) -> None:
         super().__init__(hub, module, point)
-        self._attr_options = list(point.value_map.values())
+        # Several codes may share a label (Antea VS: 2 and 130 = "Normale");
+        # the last one listed is the one written.
+        self._attr_options = list(dict.fromkeys(point.value_map.values()))
         self._reverse = {label: code for code, label in point.value_map.items()}
 
     def _refresh(self) -> None:

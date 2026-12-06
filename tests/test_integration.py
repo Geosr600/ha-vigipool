@@ -577,11 +577,75 @@ async def test_oxeo_anteavs_phileo_0_7_1(hass: HomeAssistant) -> None:
         ent = reg.async_get(_eid(hass, platform, oxeo, key))
         assert ent is not None and ent.disabled_by is not None, key
     speed = hass.states.get(_eid(hass, "sensor", vs, "filt_speed"))
-    assert speed.state == "Normale"
+    assert speed.state == "Normal"
     assert speed.attributes["code"] == 130 and speed.attributes["forcee"] is True
-    assert speed.attributes["options"] == ["Arrêt", "Éco", "Normale", "Turbo", "Vitesse 4"]
+    assert speed.attributes["options"] == ["Arrêt", "Éco", "Normal", "Boost", "Vitesse 4"]
     assert hass.states.get(_eid(hass, "sensor", vs, "error")).state == "OK"
     _feed(hub, [f"{vs}/u8_w/filt_speed/info/reported 1"])
     await hass.async_block_till_done()
     speed = hass.states.get(_eid(hass, "sensor", vs, "filt_speed"))
     assert speed.state == "Éco" and speed.attributes["forcee"] is False
+
+
+async def test_anteavs_speed_select_and_skimmer_switch(hass: HomeAssistant) -> None:
+    vs = "anteavs_AABBCCDDEE01"
+    # Entity left by 0.7.2, when "Mode skimmer" was a sensor.
+    entry = MockConfigEntry(domain=DOMAIN, data={"host": "192.0.2.10", "port": 1883})
+    entry.add_to_hass(hass)
+    reg = er.async_get(hass)
+    reg.async_get_or_create("sensor", DOMAIN, f"{vs}_filt_skim", config_entry=entry)
+    with patch("custom_components.vigipool_local.hub.VigipoolHub.async_start", AsyncMock()), \
+         patch("custom_components.vigipool_local.hub.VigipoolHub.async_stop", AsyncMock()):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    hub = entry.runtime_data
+    hub._set_connected(True)
+    assert _eid(hass, "sensor", vs, "filt_skim") is None
+
+    _feed(hub, [
+        f"{vs}/u8_w/filt_speed/info/reported 130",
+        f"{vs}/u8_w/filt_skim/info/reported 0",
+    ])
+    await hass.async_block_till_done()
+
+    # Speed select: forced speeds by name, anything else is "Automatique"
+    speed = _eid(hass, "select", vs, "filt_mode")
+    state = hass.states.get(speed)
+    assert state.state == "Normal"
+    assert state.attributes["options"] == ["Automatique", "Éco", "Normal", "Boost"]
+    _feed(hub, [f"{vs}/u8_w/filt_speed/info/reported 2"])
+    await hass.async_block_till_done()
+    assert hass.states.get(speed).state == "Automatique"
+    assert hass.states.get(_eid(hass, "sensor", vs, "filt_speed")).state == "Normal"
+    with patch.object(hub, "_client") as client:
+        for option, raw in (("Éco", "129"), ("Normal", "130"), ("Boost", "131"),
+                            ("Automatique", "3")):
+            await hass.services.async_call(
+                "select", "select_option", {"entity_id": speed, "option": option},
+                blocking=True,
+            )
+            client.publish.assert_called_with(
+                f"{vs}/u8_w/filt_speed/info/desired", raw, qos=0, retain=False
+            )
+
+    # Skimmer: on = 1 (reported 129), off = 128 (reported 0)
+    skim = _eid(hass, "switch", vs, "filt_skim")
+    assert hass.states.get(skim).state == "off"
+    with patch.object(hub, "_client") as client:
+        await hass.services.async_call("switch", "turn_on", {"entity_id": skim}, blocking=True)
+        client.publish.assert_called_with(
+            f"{vs}/u8_w/filt_skim/info/desired", "1", qos=0, retain=False
+        )
+    _feed(hub, [f"{vs}/u8_w/filt_skim/info/reported 129"])
+    await hass.async_block_till_done()
+    assert hass.states.get(skim).state == "on"
+    with patch.object(hub, "_client") as client:
+        await hass.services.async_call("switch", "turn_off", {"entity_id": skim}, blocking=True)
+        client.publish.assert_called_with(
+            f"{vs}/u8_w/filt_skim/info/desired", "128", qos=0, retain=False
+        )
+    _feed(hub, [f"{vs}/u8_w/filt_skim/info/reported 0"])
+    await hass.async_block_till_done()
+    assert hass.states.get(skim).state == "off"
+    # The speed sensor is kept (attribute "forcee")
+    assert _eid(hass, "sensor", vs, "filt_speed") is not None

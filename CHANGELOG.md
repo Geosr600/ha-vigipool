@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.3
+- Antea VS : le sélecteur devient « Vitesse de la pompe » et pilote `filt_speed` : Automatique, Éco, Normal, Boost (noms de l'appli). Il restait « inconnu », le module ne publiant pas `filt_mode`. Une vitesse choisie est forcée (129 à 131) ; « Automatique » rend la main à l'Antea VS.
+- Antea VS : le capteur « Vitesse de filtration » reprend les noms de l'appli (Normal, Boost au lieu de Normale, Turbo). À adapter dans les automatisations qui testent ces états.
+- Antea VS : « Mode skimmer » devient un interrupteur. L'ancien capteur du même nom est retiré automatiquement.
+- Valeurs de commande reprises de [kalhimeo/ha-tild-vp](https://github.com/kalhimeo/ha-tild-vp), pas encore essayées ici sur un module réel : retours bienvenus.
+
 ## 0.7.2
 Tables vérifiées sur une capture MQTT réelle d'un Tild VP, d'un Antea VS, d'un Phileo VP et d'un Oxeo VP.
 - Antea VS : le sélecteur « Mode filtration » est désactivé par défaut, car le module réel ne publie pas `filt_mode` (il restait « indisponible »). Ajout de la liaison cloud, de la version matérielle et de la date de mise en service.

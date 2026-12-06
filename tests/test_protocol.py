@@ -114,8 +114,7 @@ def _seen_paths(name):
 # Live captures from a test installation (December 2026).
 LIVE_CAPTURES = {
     "tild": (points.TILD_POINTS, set()),
-    # filt_mode is in CCEI's template but not published by the live unit.
-    "anteavs": (points.ANTEAVS_POINTS, {"filt_mode"}),
+    "anteavs": (points.ANTEAVS_POINTS, set()),
     "phileox": (points.PHILEO_POINTS, set()),
     "oxeox": (points.OXEO_POINTS, set()),
 }

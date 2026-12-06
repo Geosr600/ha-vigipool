@@ -1,6 +1,6 @@
 # Matériels et commandes
 
-État de la version 0.7.2. L'intégration gère 13 types de modules CCEI en MQTT local ; 9 acceptent des commandes, 4 sont en lecture seule.
+État de la version 0.7.3. L'intégration gère 13 types de modules CCEI en MQTT local ; 9 acceptent des commandes, 4 sont en lecture seule.
 
 | Module | Préfixe MQTT | Rôle | Commandes | Vérification |
 | --- | --- | --- | --- | --- |
@@ -9,7 +9,7 @@
 | [Antea OX](#antea-ox) | `anteaox` | Sonde redox | Oui | Matériel réel |
 | [Oxeo VP](#oxeo-vp) | `oxeox` | Chlore liquide | Oui | Relevés kalhimeo, capture réelle |
 | [Tild VP](#tild-vp) | `tild` | Coffret filtration / éclairage | Oui | Relevés kalhimeo, capture réelle |
-| [Antea VS](#antea-vs) | `anteavs` | Pompe à vitesse variable | Mode seul, désactivé | Relevés kalhimeo, capture réelle |
+| [Antea VS](#antea-vs) | `anteavs` | Pompe à vitesse variable | Oui | Relevés kalhimeo, capture réelle |
 | [Antea M](#antea-m) | `anteam` | Coffret multifonction | Oui | Modèles CCEI |
 | [Daisy pH / Daisy OX](#daisy-ph-et-daisy-ox) | `daisyph` / `daisyox` | Dosage pH / chlore | Oui | Modèles CCEI |
 | [VigiBrio](#vigibrio) | `x312` | Projecteur | Oui | Modèles CCEI |
@@ -140,11 +140,12 @@ Lecture : température, redox, états réels de la filtration, de l'éclairage e
 
 | Commande | Type | Valeurs |
 | --- | --- | --- |
-| Mode filtration | Sélecteur | OFF, ON, PROG, AUTO — désactivée |
+| Vitesse de la pompe | Sélecteur | Automatique, Éco, Normal, Boost |
+| Mode skimmer | Interrupteur | marche / arrêt |
 
-Le sélecteur vient des modèles CCEI, mais un Antea VS réel ne publie pas `filt_mode` : il est désactivé par défaut. La vitesse se pilote sans doute par `filt_speed` (129 à 132 = vitesse forcée), ce qui reste à confirmer avant d'en faire une commande.
+Le sélecteur lit et commande `filt_speed` (un Antea VS réel ne publie pas le `filt_mode` des modèles CCEI). Une vitesse choisie est forcée (129 = Éco, 130 = Normal, 131 = Boost) ; « Automatique » écrit une valeur non forcée et l'Antea VS choisit alors lui-même la vitesse (température, volet, PAC…). Le skimmer s'active en écrivant 1 (relu 129) et s'arrête en écrivant 128 (relu 0). Lecture confirmée sur un module réel ; valeurs de commande d'après kalhimeo, à confirmer.
 
-Lecture : vitesse de filtration (Arrêt, Éco, Normale, Turbo ; attribut `forcee` quand elle est forcée depuis l'appli), mode skimmer (code), registre d'erreur, identifiant et configuration de la pompe, liaison cloud, mise en service. La vitesse et le skimmer ne sont pas commandables : leurs valeurs d'écriture ne sont pas confirmées.
+Lecture : vitesse de filtration réelle (Arrêt, Éco, Normal, Boost, Vitesse 4 ; attribut `forcee`), registre d'erreur, identifiant et configuration de la pompe, liaison cloud, mise en service.
 
 ## Autres modules
 

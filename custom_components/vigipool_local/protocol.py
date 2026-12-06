@@ -167,8 +167,11 @@ def _quarter(value: int) -> str:
     return f"{value // 4:02d}:{(value % 4) * 15:02d}"
 
 
-def decode_schedule(payload: str | None) -> list[dict] | None:
-    """Decode a weekly programme frame; None if it does not follow the layout."""
+def parse_schedule(payload: str | None) -> list[list] | None:
+    """Raw programmes of a frame: [days, thermo, speed, [(start, end), ...]].
+
+    None if the frame does not follow the layout.
+    """
     if payload is None:
         return None
     text = payload.strip()
@@ -196,15 +199,116 @@ def decode_schedule(payload: str | None) -> list[dict] | None:
             pos += 2
             if start > 96 or end > 96:
                 return None
-            ranges.append({"debut": _quarter(start), "fin": _quarter(end)})
-        programmes.append({
+            ranges.append((start, end))
+        programmes.append([days, thermo, speed, ranges])
+    return programmes
+
+
+def decode_schedule(payload: str | None) -> list[dict] | None:
+    """Decode a weekly programme frame; None if it does not follow the layout."""
+    raw = parse_schedule(payload)
+    if raw is None:
+        return None
+    return [
+        {
             "actif": bool(days & 0x80),
             "jours": [d for d, bit in zip(SCHEDULE_DAYS, _DAY_BITS) if days & (1 << bit)],
             "thermoregule": thermo == 1,
             "vitesse": SCHEDULE_SPEEDS.get(speed, f"code {speed}"),
-            "creneaux": ranges,
-        })
-    return programmes
+            "creneaux": [{"debut": _quarter(a), "fin": _quarter(b)} for a, b in ranges],
+        }
+        for days, thermo, speed, ranges in raw
+    ]
+
+
+def encode_schedule(programmes: list[list]) -> str:
+    """Frame (upper-case hex) of raw programmes, as returned by parse_schedule."""
+    out = bytearray([len(programmes)])
+    for days, thermo, speed, ranges in programmes:
+        out += bytes([days, thermo, speed, len(ranges)])
+        for start, end in ranges:
+            out += bytes([start, end])
+    return out.hex().upper()
+
+
+# Service keys: day -> bit of the "days" byte, speed -> code.
+SCHEDULE_DAY_KEYS = {"mon": 1, "tue": 2, "wed": 3, "thu": 4, "fri": 5, "sat": 6, "sun": 0}
+SCHEDULE_SPEED_KEYS = {"auto": 0, "eco": 1, "normal": 2, "boost": 3}
+SCHEDULE_MAX_SLOTS = 3  # as in the Vigipool app
+
+
+def _to_quarter(value: object) -> int:
+    """"HH:MM" or "HH:MM:SS" (quarter-hour steps, up to 24:00) -> quarters."""
+    parts = str(value).strip().split(":")
+    try:
+        hours, minutes = int(parts[0]), int(parts[1])
+        seconds = int(parts[2]) if len(parts) > 2 else 0
+    except (ValueError, IndexError):
+        raise ValueError(f"heure invalide : {value!r} (attendu HH:MM)") from None
+    if len(parts) > 3 or seconds or minutes % 15 or not 0 <= minutes < 60 \
+            or not 0 <= hours <= 24 or (hours == 24 and minutes):
+        raise ValueError(f"heure invalide : {value!r} (quarts d'heure, de 00:00 à 24:00)")
+    return hours * 4 + minutes // 15
+
+
+def update_schedule(
+    payload: str | None,
+    program: int,
+    *,
+    enabled: bool | None = None,
+    days: list[str] | None = None,
+    slots: list[dict] | None = None,
+    speed: str | None = None,
+    thermoregulated: bool | None = None,
+    max_chars: int | None = None,
+) -> str:
+    """New frame with one programme changed; what is not given is kept.
+
+    `program` is 1-based. Raises ValueError when the current frame cannot be
+    rebuilt identically (unknown layout) or when a value is invalid, so that
+    nothing unexpected is ever written to the box.
+    """
+    programmes = parse_schedule(payload)
+    if programmes is None:
+        raise ValueError("programme actuel inconnu ou d'un format non géré")
+    if encode_schedule(programmes) != payload.strip().upper().removeprefix("0X"):
+        raise ValueError("la trame actuelle contient des données non gérées")
+    if not 1 <= program <= len(programmes):
+        raise ValueError(f"programme {program} inexistant (1 à {len(programmes)})")
+    prog = programmes[program - 1]
+    if days is not None:
+        unknown = [d for d in days if d not in SCHEDULE_DAY_KEYS]
+        if unknown:
+            raise ValueError(f"jour inconnu : {unknown[0]!r}")
+        prog[0] = (prog[0] & 0x80) | sum(1 << SCHEDULE_DAY_KEYS[d] for d in set(days))
+    if enabled is not None:
+        prog[0] = (prog[0] | 0x80) if enabled else (prog[0] & 0x7F)
+    if thermoregulated is not None:
+        prog[1] = 1 if thermoregulated else 0
+    if speed is not None:
+        if speed not in SCHEDULE_SPEED_KEYS:
+            raise ValueError(f"vitesse inconnue : {speed!r}")
+        prog[2] = SCHEDULE_SPEED_KEYS[speed]
+    if slots is not None:
+        if len(slots) > SCHEDULE_MAX_SLOTS:
+            raise ValueError(f"{SCHEDULE_MAX_SLOTS} créneaux au maximum")
+        ranges = []
+        for slot in slots:
+            if not isinstance(slot, dict):
+                raise ValueError("créneau invalide (attendu : start et end)")
+            start = slot.get("start", slot.get("debut"))
+            end = slot.get("end", slot.get("fin"))
+            if start is None or end is None:
+                raise ValueError("créneau invalide (attendu : start et end)")
+            a, b = _to_quarter(start), _to_quarter(end)
+            if a >= b:
+                raise ValueError(f"créneau invalide : {start} n'est pas avant {end}")
+            ranges.append((a, b))
+        prog[3] = ranges
+    frame = encode_schedule(programmes)
+    if max_chars is not None and len(frame) > max_chars:
+        raise ValueError("programme trop long pour le coffret")
+    return frame
 
 
 def schedule_summary(programmes: list[dict]) -> str:

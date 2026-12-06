@@ -1,0 +1,35 @@
+set_schedule:
+  target:
+    entity:
+      integration: vigipool_local
+      domain: sensor
+  fields:
+    program:
+      required: true
+      default: 1
+      selector:
+        number:
+          min: 1
+          max: 8
+          mode: box
+    enabled:
+      selector:
+        boolean:
+    days:
+      selector:
+        select:
+          multiple: true
+          translation_key: schedule_days
+          options: [mon, tue, wed, thu, fri, sat, sun]
+    slots:
+      example: '[{"start": "08:00", "end": "12:00"}, {"start": "14:00", "end": "18:00"}]'
+      selector:
+        object:
+    speed:
+      selector:
+        select:
+          translation_key: schedule_speed
+          options: [auto, eco, normal, boost]
+    thermoregulated:
+      selector:
+        boolean:

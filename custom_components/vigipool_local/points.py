@@ -540,7 +540,8 @@ TILD_POINTS: tuple[Point, ...] = (
     Point("light_timer", "Fin de la minuterie d'éclairage", "sensor", "u32_w",
           "light_timer", ("info",), kind="timestamp", device_class="timestamp",
           icon="mdi:timer-outline"),
-    # Weekly programmes, read-only (writing waits for tests on a live box).
+    # Weekly programmes: decoded here, changed with the set_schedule service
+    # (filtration and auxiliary; the lighting frame has another layout).
     Point("filt_sched", "Programme filtration", "sensor", "s128_w",
           "filt_sched", ("info",), kind="schedule", icon="mdi:calendar-clock"),
     Point("aux_sched", "Programme auxiliaire", "sensor", "s44_w", "aux_sched",

@@ -13,10 +13,14 @@ from homeassistant.components.sensor import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import entity_platform
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.util import dt as dt_util
+import voluptuous as vol
 
 from .const import SIGNAL_NEW_MODULE, SIGNAL_NEW_TOPIC, SIGNAL_TANK_REFILL
 from .entity import VigipoolEntity, VigipoolPointEntity, setup_point_platform
@@ -29,9 +33,20 @@ from .protocol import (
     format_version,
     parse_number,
     schedule_summary,
+    update_schedule,
 )
 
 _ERROR_BIT_LABELS = {31: "dose max journalière atteinte (E24)"}
+
+SERVICE_SET_SCHEDULE = "set_schedule"
+SET_SCHEDULE_SCHEMA = {
+    vol.Required("program"): vol.All(vol.Coerce(int), vol.Range(min=1, max=8)),
+    vol.Optional("enabled"): cv.boolean,
+    vol.Optional("days"): vol.All(cv.ensure_list, [cv.string]),
+    vol.Optional("slots"): vol.All(cv.ensure_list, [dict]),
+    vol.Optional("speed"): cv.string,
+    vol.Optional("thermoregulated"): cv.boolean,
+}
 
 
 async def async_setup_entry(
@@ -39,6 +54,9 @@ async def async_setup_entry(
 ) -> None:
     hub: VigipoolHub = entry.runtime_data
     setup_point_platform(hub, "sensor", async_add_entities, VigipoolSensor, entry)
+    entity_platform.async_get_current_platform().async_register_entity_service(
+        SERVICE_SET_SCHEDULE, SET_SCHEDULE_SCHEMA, "async_set_schedule"
+    )
 
     # Modules without a table (e.g. Tild RC, or a new CCEI product): typed
     # sensors for fields of the generic catalogue, raw sensors for the rest,
@@ -99,6 +117,44 @@ class VigipoolSensor(VigipoolPointEntity, SensorEntity):
             self._attr_device_class = SensorDeviceClass.ENUM
             self._attr_options = list(dict.fromkeys(point.value_map.values()))
         self._attr_extra_state_attributes = {}
+
+    async def async_set_schedule(
+        self, program: int, enabled: bool | None = None,
+        days: list[str] | None = None, slots: list[dict] | None = None,
+        speed: str | None = None, thermoregulated: bool | None = None,
+    ) -> None:
+        """Change one programme of a weekly schedule; the rest is kept."""
+        point = self.point
+        if point.kind != "schedule":
+            await super().async_set_schedule()
+        if point.mqtt_name != "filt_sched" and (
+            speed is not None or thermoregulated is not None
+        ):
+            raise ServiceValidationError(
+                "La vitesse et la thermorégulation ne concernent que le "
+                "programme de filtration"
+            )
+        current = self.raw_text()
+        # "s44_w" holds at most 43 characters, "s128_w" 127.
+        size = parse_number(point.dtype[1:].split("_")[0])
+        try:
+            frame = update_schedule(
+                current, program, enabled=enabled, days=days, slots=slots,
+                speed=speed, thermoregulated=thermoregulated,
+                max_chars=None if size is None else int(size) - 1,
+            )
+        except ValueError as err:
+            raise ServiceValidationError(f"{point.name} : {err}") from err
+        if frame == current.strip().upper():
+            return
+        dtype, name, qualifier = self.write_path_str().split("/")
+        try:
+            await self.hub.async_publish(
+                self.module.prefix, dtype, name, qualifier, frame,
+                optimistic_paths=(self._optimistic_path(),),
+            )
+        except ConnectionError as err:
+            raise HomeAssistantError(str(err)) from err
 
     def _refresh(self) -> None:
         kind = self.point.kind

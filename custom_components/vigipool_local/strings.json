@@ -62,5 +62,58 @@
     "abort": {
       "no_modules": "No Vigipool module with a known table has been seen yet. Wait for the centrale to publish, then try again."
     }
+  },
+  "services": {
+    "set_schedule": {
+      "name": "Set weekly programme",
+      "description": "Changes one programme of a Tild VP weekly schedule (filtration or auxiliary). Fields left empty keep their current value.",
+      "fields": {
+        "program": {
+          "name": "Programme",
+          "description": "Number of the programme to change (1 or 2)."
+        },
+        "enabled": {
+          "name": "Enabled",
+          "description": "Whether the programme is active."
+        },
+        "days": {
+          "name": "Days",
+          "description": "Days on which the programme runs."
+        },
+        "slots": {
+          "name": "Time slots",
+          "description": "Up to 3 slots with start and end, in quarter-hour steps (00:00 to 24:00). An empty list removes every slot."
+        },
+        "speed": {
+          "name": "Speed",
+          "description": "Pump speed during the programme (filtration only)."
+        },
+        "thermoregulated": {
+          "name": "Thermoregulated",
+          "description": "Filtration time adjusted to the water temperature (filtration only)."
+        }
+      }
+    }
+  },
+  "selector": {
+    "schedule_days": {
+      "options": {
+        "mon": "Monday",
+        "tue": "Tuesday",
+        "wed": "Wednesday",
+        "thu": "Thursday",
+        "fri": "Friday",
+        "sat": "Saturday",
+        "sun": "Sunday"
+      }
+    },
+    "schedule_speed": {
+      "options": {
+        "auto": "Automatic",
+        "eco": "Eco",
+        "normal": "Normal",
+        "boost": "Boost"
+      }
+    }
   }
 }

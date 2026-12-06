@@ -6,6 +6,7 @@ from collections.abc import Callable
 
 from homeassistant.const import EntityCategory
 from homeassistant.core import callback
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC, DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import Entity
@@ -80,6 +81,12 @@ class VigipoolEntity(Entity):
 
     def _refresh(self) -> None:
         """Recompute cached state from hub data (override)."""
+
+    async def async_set_schedule(self, **kwargs) -> None:
+        """Service vigipool_local.set_schedule (programme sensors override)."""
+        raise ServiceValidationError(
+            "Cette entité n'est pas un programme hebdomadaire Vigipool"
+        )
 
 
 class VigipoolPointEntity(VigipoolEntity):

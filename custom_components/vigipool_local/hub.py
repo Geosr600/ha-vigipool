@@ -209,15 +209,15 @@ class VigipoolHub:
         return None
 
     async def async_publish(
-        self, prefix: str, dtype: str, name: str, qualifier: str, raw: int,
+        self, prefix: str, dtype: str, name: str, qualifier: str, raw: int | str,
         optimistic_paths: tuple[str, ...] = (),
     ) -> None:
-        """Publish a raw value to the module's "desired" topic."""
+        """Publish a raw value (number, or text frame) to the "desired" topic."""
         client = self._client
         if client is None or not self.connected:
             raise ConnectionError(f"Vigipool broker {self.host} not connected")
         topic = build_topic(prefix, dtype, name, qualifier, "desired")
-        payload = str(int(raw))
+        payload = raw if isinstance(raw, str) else str(int(raw))
 
         def _publish() -> None:
             info = client.publish(topic, payload, qos=0, retain=False)

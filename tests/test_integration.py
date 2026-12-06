@@ -681,3 +681,62 @@ async def test_tank_baseline_saved_in_centilitres_is_rescaled(hass: HomeAssistan
     assert float(state.state) == 6.0
     assert state.attributes["baseline_total"] == 60
     assert state.attributes["baseline_divisor"] == 1
+
+
+async def test_tild_set_schedule_service(hass: HomeAssistant) -> None:
+    from homeassistant.exceptions import ServiceValidationError
+
+    tild = "tild_8C4B1481C28C"
+    entry, hub = await _setup(hass)
+    _feed(hub, [
+        f"{tild}/s128_w/filt_sched/info/reported 027F0100021C3C3C58FF010103101830385058",
+        f"{tild}/s44_w/aux_sched/info/reported 027F000001304C7F0000013C50",
+        f"{tild}/s44_w/light_sched/info/reported 023E020A014C8841020A014C88",
+        f"{tild}/u16_r/value_temp/value/reported 65",
+    ])
+    await hass.async_block_till_done()
+    filt = _eid(hass, "sensor", tild, "filt_sched")
+    aux = _eid(hass, "sensor", tild, "aux_sched")
+    light = _eid(hass, "sensor", tild, "light_sched")
+    assert hass.states.get(filt).state == "P1 inactif · P2 04:00-06:00, 12:00-14:00, 20:00-22:00"
+
+    async def call(entity_id, **data):
+        await hass.services.async_call(
+            DOMAIN, "set_schedule", {"entity_id": entity_id, **data}, blocking=True
+        )
+
+    with patch.object(hub, "_client") as client:
+        await call(filt, program=1, enabled=True, speed="boost",
+                   slots=[{"start": "08:00", "end": "12:00"}])
+        client.publish.assert_called_once_with(
+            f"{tild}/s128_w/filt_sched/info/desired",
+            "02FF010301" "2030" "FF010103101830385058", qos=0, retain=False,
+        )
+        await hass.async_block_till_done()
+        state = hass.states.get(filt)
+        assert state.state.startswith("P1 08:00-12:00 · P2 04:00-06:00")
+        assert state.attributes["programmes"][0]["vitesse"] == "Turbo"
+
+        client.publish.reset_mock()
+        await call(aux, program=2, days=["sat", "sun"], enabled=True)
+        client.publish.assert_called_once_with(
+            f"{tild}/s44_w/aux_sched/info/desired",
+            "027F000001304CC10000013C50", qos=0, retain=False,
+        )
+
+        # No change: nothing is sent
+        client.publish.reset_mock()
+        await call(aux, program=2, enabled=True)
+        client.publish.assert_not_called()
+
+        # Refused: unknown layout, filtration-only field, bad slot, other entity
+        for entity_id, data in (
+            (light, {"program": 1, "enabled": False}),
+            (aux, {"program": 1, "speed": "eco"}),
+            (filt, {"program": 2, "slots": [{"start": "08:05", "end": "09:00"}]}),
+            (filt, {"program": 5, "enabled": True}),
+            (_eid(hass, "sensor", tild, "water_temp"), {"program": 1, "enabled": True}),
+        ):
+            with pytest.raises(ServiceValidationError):
+                await call(entity_id, **data)
+        client.publish.assert_not_called()

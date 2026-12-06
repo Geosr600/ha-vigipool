@@ -1,6 +1,6 @@
 # Matériels et commandes
 
-État de la version 0.7.4. L'intégration gère 13 types de modules CCEI en MQTT local ; 9 acceptent des commandes, 4 sont en lecture seule.
+État de la version 0.8.0. L'intégration gère 13 types de modules CCEI en MQTT local ; 9 acceptent des commandes, 4 sont en lecture seule.
 
 | Module | Préfixe MQTT | Rôle | Commandes | Vérification |
 | --- | --- | --- | --- | --- |
@@ -119,7 +119,28 @@ L'interrupteur « Filtration » affiche l'état réel de la pompe (`flow_on`) et
 
 Lecture : température de l'eau, statut filtration (causes de marche), état, type et configuration de l'auxiliaire, température mini de l'auxiliaire, couverture fermée, fin de la minuterie d'éclairage, coucher du soleil, registre d'erreur, liaison cloud, mise en service. Codes bruts désactivés : type d'éclairage, coupure éclairage, contre-lavage, intervalle d'entretien, précision température, sources température et redox.
 
-Programmes hebdomadaires (filtration, auxiliaire, éclairage) : affichés décodés, non modifiables depuis Home Assistant.
+Programmes hebdomadaires (filtration, auxiliaire, éclairage) : affichés décodés dans les capteurs « Programme … » (créneaux, jours, vitesse dans les attributs). Le programme d'éclairage a un autre format, pas encore décodé (« Format inconnu »).
+
+Les programmes de filtration et d'auxiliaire se modifient avec l'action `vigipool_local.set_schedule`, appliquée au capteur du programme. Seul le programme indiqué change, et les champs absents gardent leur valeur :
+
+```yaml
+action: vigipool_local.set_schedule
+target:
+  entity_id: sensor.tild_vp_programme_filtration
+data:
+  program: 1            # 1 ou 2
+  enabled: true
+  days: [mon, tue, wed, thu, fri, sat, sun]
+  slots:                # 3 au maximum, par quarts d'heure, de 00:00 à 24:00
+    - start: "08:00"
+      end: "12:00"
+    - start: "14:00"
+      end: "18:00"
+  speed: eco            # auto, eco, normal, boost — filtration seulement
+  thermoregulated: true # filtration seulement
+```
+
+L'action refuse d'écrire quand la trame actuelle n'est pas entièrement comprise ou qu'une valeur est invalide.
 
 ### Antea M
 

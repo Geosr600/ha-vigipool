@@ -22,7 +22,14 @@ from .const import SIGNAL_NEW_MODULE, SIGNAL_NEW_TOPIC, SIGNAL_TANK_REFILL
 from .entity import VigipoolEntity, VigipoolPointEntity, setup_point_platform
 from .hub import Module, VigipoolHub
 from .points import POINTS_BY_TYPE, Point, generic_point, has_tank, is_known_type
-from .protocol import error_bits, parse_number
+from .protocol import (
+    decode_flags,
+    decode_schedule,
+    error_bits,
+    format_version,
+    parse_number,
+    schedule_summary,
+)
 
 _ERROR_BIT_LABELS = {31: "dose max journalière atteinte (E24)"}
 
@@ -99,6 +106,25 @@ class VigipoolSensor(VigipoolPointEntity, SensorEntity):
             raw = self.raw_text()
             self._attr_native_value = raw.strip()[:255] if raw and raw.strip() else None
             return
+        if kind == "version":
+            self._attr_native_value = format_version(self.raw_text())
+            return
+        if kind == "schedule":
+            raw = self.raw_text()
+            text = raw.strip() if raw else ""
+            programmes = decode_schedule(text) if text else None
+            if not text:
+                self._attr_native_value = None
+                self._attr_extra_state_attributes = {}
+            elif programmes is None:
+                self._attr_native_value = "Format inconnu"
+                self._attr_extra_state_attributes = {"trame": text}
+            else:
+                self._attr_native_value = schedule_summary(programmes)
+                self._attr_extra_state_attributes = {
+                    "programmes": programmes, "trame": text,
+                }
+            return
         raw = self.raw_number()
         if kind == "timestamp":
             self._attr_native_value = (
@@ -110,6 +136,15 @@ class VigipoolSensor(VigipoolPointEntity, SensorEntity):
                 None if raw is None else self.point.value_map.get(int(raw))
             )
             self._attr_extra_state_attributes = {"code": None if raw is None else int(raw)}
+        elif kind == "flags":
+            labels = decode_flags(raw, self.point.value_map, self.point.flag_off_labels)
+            if labels is None:
+                self._attr_native_value = None
+                return
+            self._attr_native_value = ", ".join(labels)[:255] or self.point.zero_label
+            self._attr_extra_state_attributes = {
+                "code": int(raw), "bits": error_bits(raw),
+            }
         elif kind in ("error_codes", "error_bits"):
             bits = error_bits(raw)
             if bits is None:

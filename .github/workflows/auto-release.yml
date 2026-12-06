@@ -60,5 +60,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v${{ steps.v.outputs.version }}" vigipool_local.zip \
-            --target "$GITHUB_SHA" --title "v${{ steps.v.outputs.version }}" --notes-file notes.md
+          VERSION="${{ steps.v.outputs.version }}"
+          # 0.7.0b1, 1.0.0rc2...: published as a pre-release (HACS beta channel)
+          PRE=""
+          if [[ "$VERSION" =~ (a|b|rc)[0-9]+$ ]]; then PRE="--prerelease"; fi
+          gh release create "v$VERSION" vigipool_local.zip $PRE \
+            --target "$GITHUB_SHA" --title "v$VERSION" --notes-file notes.md

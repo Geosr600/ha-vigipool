@@ -36,7 +36,7 @@ class VigipoolSwitch(VigipoolPointEntity, SwitchEntity):
             raw = 1 if on else 0
         else:
             # Bit field: change one bit, keep the rest of the configuration.
-            current = self.hub.get_raw(self.module.prefix, (self.point.write_path_str,))
+            current = self.hub.get_raw(self.module.prefix, (self.write_path_str(),))
             value = parse_number(current)
             if value is None:
                 raise HomeAssistantError(

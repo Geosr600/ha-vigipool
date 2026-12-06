@@ -121,3 +121,45 @@ def test_translations_match_strings():
         assert tr["config"]["step"]["user"]["menu_options"].keys() == {"scan", "manual"}
     en = json.loads((BASE / "translations" / "en.json").read_text())
     assert en == strings
+
+
+def test_format_version_reads_hex():
+    assert protocol.format_version("1328") == "5.30"
+    assert protocol.format_version("258") == "1.02"
+    assert protocol.format_version("26") == "26"  # 0x1A: not a decimal version
+    assert protocol.format_version("abc") == "abc"
+    assert protocol.format_version(" ") is None
+
+
+def test_to_signed():
+    assert protocol.to_signed(251.0, "i8_w") == -5
+    assert protocol.to_signed(-5.0, "i8_w") == -5
+    assert protocol.to_signed(65436.0, "i16_w") == -100
+    assert protocol.to_signed(251.0, "u8_w") == 251
+
+
+def test_decode_schedule():
+    progs = protocol.decode_schedule("02830103022030304800010000")
+    assert len(progs) == 2
+    assert progs[0]["actif"] and progs[0]["jours"] == ["lundi", "dimanche"]
+    assert progs[0]["creneaux"] == [{"debut": "08:00", "fin": "12:00"},
+                                    {"debut": "12:00", "fin": "18:00"}]
+    assert progs[1] == {"actif": False, "jours": [], "thermoregule": True,
+                        "vitesse": "Auto", "creneaux": []}
+    # Full week, active, one slot 00:00-24:00
+    full = protocol.decode_schedule("01FF0000010060")
+    assert full[0]["jours"] == list(protocol.SCHEDULE_DAYS)
+    assert full[0]["creneaux"] == [{"debut": "00:00", "fin": "24:00"}]
+    assert protocol.schedule_summary(full) == "P1 00:00-24:00"
+    # Trailing padding is tolerated, truncated or invalid frames are not
+    assert protocol.decode_schedule("0100000000" + "00" * 10) is not None
+    assert protocol.decode_schedule("02820103") is None
+    assert protocol.decode_schedule("zz") is None
+    assert protocol.decode_schedule("01FF00000161") is None
+
+
+def test_decode_flags():
+    labels = {0: "A", 1: "B"}
+    assert protocol.decode_flags(0, labels, {0: "pas A"}) == ["pas A"]
+    assert protocol.decode_flags(3, labels) == ["A", "B"]
+    assert protocol.decode_flags(4, labels) == ["bit 2"]

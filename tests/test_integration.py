@@ -585,3 +585,61 @@ async def test_oxeo_anteavs_phileo_0_7_1(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
     speed = hass.states.get(_eid(hass, "sensor", vs, "filt_speed"))
     assert speed.state == "Éco" and speed.attributes["forcee"] is False
+
+
+async def test_anteavs_speed_select_and_skimmer_switch(hass: HomeAssistant) -> None:
+    vs = "anteavs_AABBCCDDEE01"
+    # Entity left by 0.7.2, when "Mode skimmer" was a sensor.
+    entry = MockConfigEntry(domain=DOMAIN, data={"host": "192.0.2.10", "port": 1883})
+    entry.add_to_hass(hass)
+    reg = er.async_get(hass)
+    reg.async_get_or_create("sensor", DOMAIN, f"{vs}_filt_skim", config_entry=entry)
+    with patch("custom_components.vigipool_local.hub.VigipoolHub.async_start", AsyncMock()), \
+         patch("custom_components.vigipool_local.hub.VigipoolHub.async_stop", AsyncMock()):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    hub = entry.runtime_data
+    hub._set_connected(True)
+    assert _eid(hass, "sensor", vs, "filt_skim") is None
+
+    _feed(hub, [
+        f"{vs}/u8_w/filt_speed/info/reported 130",
+        f"{vs}/u8_w/filt_skim/info/reported 0",
+    ])
+    await hass.async_block_till_done()
+
+    # The speed select reads plain and forced codes (live unit: 130 = Normale)
+    speed = _eid(hass, "select", vs, "filt_mode")
+    state = hass.states.get(speed)
+    assert state.state == "Normale"
+    assert state.attributes["options"] == ["Arrêt", "Éco", "Normale", "Turbo", "Vitesse 4"]
+    _feed(hub, [f"{vs}/u8_w/filt_speed/info/reported 3"])
+    await hass.async_block_till_done()
+    assert hass.states.get(speed).state == "Turbo"
+    # ... and writes the forced code, as the app does
+    with patch.object(hub, "_client") as client:
+        await hass.services.async_call(
+            "select", "select_option", {"entity_id": speed, "option": "Éco"}, blocking=True
+        )
+        client.publish.assert_called_with(
+            f"{vs}/u8_w/filt_speed/info/desired", "129", qos=0, retain=False
+        )
+        await hass.services.async_call(
+            "select", "select_option", {"entity_id": speed, "option": "Arrêt"}, blocking=True
+        )
+        client.publish.assert_called_with(
+            f"{vs}/u8_w/filt_speed/info/desired", "0", qos=0, retain=False
+        )
+
+    skim = _eid(hass, "switch", vs, "filt_skim")
+    assert hass.states.get(skim).state == "off"
+    with patch.object(hub, "_client") as client:
+        await hass.services.async_call("switch", "turn_on", {"entity_id": skim}, blocking=True)
+        client.publish.assert_called_with(
+            f"{vs}/u8_w/filt_skim/info/desired", "1", qos=0, retain=False
+        )
+    _feed(hub, [f"{vs}/u8_w/filt_skim/info/reported 1"])
+    await hass.async_block_till_done()
+    assert hass.states.get(skim).state == "on"
+    # The speed sensor is kept (attribute "forcee")
+    assert _eid(hass, "sensor", vs, "filt_speed") is not None

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.3
+- Antea VS : le sélecteur devient « Vitesse de la pompe » et suit la vitesse réelle (`filt_speed`) : Arrêt, Éco, Normale, Turbo, Vitesse 4. Il restait « inconnu », le module ne publiant pas `filt_mode`. La commande envoie la vitesse forcée (129 à 132), comme l'appli ; elle n'a pas encore été confirmée sur un module réel : retours bienvenus.
+- Antea VS : « Mode skimmer » devient un interrupteur. L'ancien capteur du même nom est retiré automatiquement.
+
 ## 0.7.2
 Tables vérifiées sur une capture MQTT réelle d'un Tild VP, d'un Antea VS, d'un Phileo VP et d'un Oxeo VP.
 - Antea VS : le sélecteur « Mode filtration » est désactivé par défaut, car le module réel ne publie pas `filt_mode` (il restait « indisponible »). Ajout de la liaison cloud, de la version matérielle et de la date de mise en service.

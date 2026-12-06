@@ -13,6 +13,7 @@ from homeassistant.helpers import entity_registry as er
 
 from .const import CONF_EXCLUDED, CONF_HOST, CONF_PORT, DEFAULT_PORT, PLATFORMS
 from .hub import VigipoolHub
+from .points import POINTS_BY_TYPE
 
 type VigipoolConfigEntry = ConfigEntry[VigipoolHub]
 
@@ -23,6 +24,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: VigipoolConfigEntry) -> 
     )
     entry.runtime_data = hub
     _remove_excluded(hass, entry)
+    _remove_moved(hass, entry)
     await hub.async_start()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
@@ -37,6 +39,23 @@ def _remove_excluded(hass: HomeAssistant, entry: VigipoolConfigEntry) -> None:
     registry = er.async_get(hass)
     for reg in er.async_entries_for_config_entry(registry, entry.entry_id):
         if reg.unique_id in excluded:
+            registry.async_remove(reg.entity_id)
+
+
+def _remove_moved(hass: HomeAssistant, entry: VigipoolConfigEntry) -> None:
+    """Drop entities whose point moved to another platform in a later version.
+
+    (Antea VS "Mode skimmer": sensor until 0.7.2, switch since.) The unique id
+    is kept, so the stale entity would otherwise stay unavailable forever.
+    """
+    registry = er.async_get(hass)
+    for reg in er.async_entries_for_config_entry(registry, entry.entry_id):
+        module_type, _, rest = reg.unique_id.partition("_")
+        _mac, _, key = rest.partition("_")
+        point = next(
+            (p for p in POINTS_BY_TYPE.get(module_type, ()) if p.key == key), None
+        )
+        if point is not None and point.platform != reg.domain:
             registry.async_remove(reg.entity_id)
 
 

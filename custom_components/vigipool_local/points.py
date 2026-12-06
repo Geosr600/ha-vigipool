@@ -678,11 +678,13 @@ ANTEAVS_SPEED_MAP = {0: "Arrêt", 1: "Éco", 2: "Normale", 3: "Turbo",
                      132: "Vitesse 4"}
 
 ANTEAVS_POINTS: tuple[Point, ...] = (
-    # In CCEI's template, but not published by a live Antea VS (December 2026
-    # capture): disabled by default so it does not sit "unavailable".
-    Point("filt_mode", "Mode filtration", "select", "u8_w", "filt_mode",
-          ("info",), value_map=MODE_MAP, icon="mdi:pump",
-          enabled_default=False),
+    # Speed command. A live Antea VS has no filt_mode (CCEI's template): the
+    # pump is driven through filt_speed. The key stays "filt_mode" so the
+    # entity created by earlier versions (and found by the card) is kept.
+    # Reads both plain and forced codes; writes the forced ones (129-132), as
+    # the app does. Writes not confirmed on a live unit yet.
+    Point("filt_mode", "Vitesse de la pompe", "select", "u8_w", "filt_speed",
+          ("info",), value_map=ANTEAVS_SPEED_MAP, icon="mdi:pump"),
     # Bits 0-2 = speed; bit 7 (+128) = speed forced from the app
     # (kalhimeo/ha-tild-vp). Raw value kept in the "code" attribute.
     Point("filt_speed", "Vitesse de filtration", "sensor", "u8_w", "filt_speed",
@@ -690,7 +692,8 @@ ANTEAVS_POINTS: tuple[Point, ...] = (
           icon="mdi:speedometer"),
     Point("error", "Registre d'erreur", "sensor", "u32_r", "error", ("info",),
           kind="error_bits", category="diagnostic"),
-    Point("filt_skim", "Mode skimmer", "sensor", "u8_w", "filt_skim", ("info",)),
+    Point("filt_skim", "Mode skimmer", "switch", "u8_w", "filt_skim", ("info",),
+          icon="mdi:waves-arrow-up"),
     Point("pump_id", "Identifiant pompe", "sensor", "u16_w", "pump_id",
           ("info",), category="diagnostic"),
     Point("pump_conf", "Configuration relais / vitesse", "sensor", "u16_w",

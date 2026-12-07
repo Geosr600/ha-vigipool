@@ -349,27 +349,39 @@ async def test_vigibrio_light_and_integers(hass: HomeAssistant) -> None:
 
 
 async def test_tank_tracking_and_translation_keys(hass: HomeAssistant) -> None:
+    """vol_bac = litres left, counted down by the module; the size is kept in HA."""
     entry, hub = await _setup(hass)
-    _feed(hub, [
-        f"{PHILEO}/u16_w/vol_bac/info/reported 2000",          # 20 L tank
-        f"{PHILEO}/u16_r/vol_tot_inject/value/reported 10",    # 10 L so far
-    ])
+    _feed(hub, [f"{PHILEO}/u16_w/vol_bac/info/reported 2000"])  # 20 L left
     await hass.async_block_till_done()
     tank = _eid(hass, "sensor", PHILEO, "tank_remaining")
     button = _eid(hass, "button", PHILEO, "tank_refilled")
-    assert float(hass.states.get(tank).state) == 20.0  # assumed full at first run
-
-    _feed(hub, [f"{PHILEO}/u16_r/vol_tot_inject/value/reported 14"])  # +4 L
-    await hass.async_block_till_done()
-    state = hass.states.get(tank)
-    assert float(state.state) == 16.0
-    assert state.attributes["percent"] == 80
-    assert float(hass.states.get(_eid(hass, "sensor", PHILEO, "vol_total")).state) == 14
-
-    await hass.services.async_call("button", "press", {"entity_id": button}, blocking=True)
-    await hass.async_block_till_done()
+    size = _eid(hass, "number", PHILEO, "vol_bac")
     assert float(hass.states.get(tank).state) == 20.0
-    assert hass.states.get(tank).attributes["baseline_total"] == 14
+    # Never set: the size starts from what is left
+    assert float(hass.states.get(size).state) == 20.0
+
+    sent = []
+
+    async def fake_publish(prefix, dtype, name, qualifier, raw, optimistic_paths=()):
+        sent.append((dtype, name, qualifier, raw))
+
+    with patch.object(hub, "async_publish", side_effect=fake_publish):
+        # The size is not sent to the module
+        await hass.services.async_call(
+            "number", "set_value", {"entity_id": size, "value": 25}, blocking=True
+        )
+        assert sent == []
+        _feed(hub, [f"{PHILEO}/u16_w/vol_bac/info/reported 1600"])  # module counted 4 L
+        await hass.async_block_till_done()
+        state = hass.states.get(tank)
+        assert float(state.state) == 16.0
+        assert state.attributes["capacity"] == 25 and state.attributes["percent"] == 64
+        assert state.attributes["used_since_refill"] == 9.0
+        # New tank: the size is written back into vol_bac
+        await hass.services.async_call("button", "press", {"entity_id": button}, blocking=True)
+        await hass.async_block_till_done()
+    assert sent == [("u16_w", "vol_bac", "info", 2500)]
+    assert hass.states.get(tank).attributes["refilled_at"] is not None
 
     # The card finds entities by translation_key
     reg = er.async_get(hass)
@@ -772,8 +784,8 @@ async def test_anteavs_speed_select_and_skimmer_switch(hass: HomeAssistant) -> N
     assert _eid(hass, "sensor", vs, "filt_speed") is not None
 
 
-async def test_tank_baseline_saved_in_centilitres_is_rescaled(hass: HomeAssistant) -> None:
-    """Up to 0.7.3 the Phileo / Oxeo total was read in cL: 60 L was saved as 0.6."""
+async def test_tank_size_is_restored(hass: HomeAssistant) -> None:
+    """The size lives in Home Assistant: restored, with the refill date."""
     from homeassistant.core import State
     from pytest_homeassistant_custom_component.common import mock_restore_cache
 
@@ -783,25 +795,32 @@ async def test_tank_baseline_saved_in_centilitres_is_rescaled(hass: HomeAssistan
     old = reg.async_get_or_create(
         "sensor", DOMAIN, f"{PHILEO}_tank_remaining", config_entry=entry
     )
-    mock_restore_cache(hass, [State(old.entity_id, "12.93", {
-        "baseline_total": 0.6, "refilled_at": "2026-11-01T10:00:00+00:00",
-    })])
+    size = reg.async_get_or_create(
+        "number", DOMAIN, f"{PHILEO}_vol_bac", config_entry=entry
+    )
+    mock_restore_cache(hass, [
+        State(old.entity_id, "12.93", {"baseline_total": 0.6,
+                                       "refilled_at": "2026-11-01T10:00:00+00:00"}),
+        State(size.entity_id, "20.0"),
+    ])
     with patch("custom_components.vigipool_local.hub.VigipoolHub.async_start", AsyncMock()), \
          patch("custom_components.vigipool_local.hub.VigipoolHub.async_stop", AsyncMock()):
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
     hub = entry.runtime_data
     hub._set_connected(True)
-    _feed(hub, [
-        f"{PHILEO}/u16_w/vol_bac/info/reported 1300",        # 13 L tank
-        f"{PHILEO}/u16_r/vol_tot_inject/value/reported 67",  # 67 L, 7 since the refill
-    ])
+    _feed(hub, [f"{PHILEO}/u16_w/vol_bac/info/reported 1300"])  # 13 L left
     await hass.async_block_till_done()
     state = hass.states.get(old.entity_id)
-    assert float(state.state) == 6.0
-    assert state.attributes["baseline_total"] == 60
-    assert state.attributes["baseline_divisor"] == 1
-
+    assert float(state.state) == 13.0
+    assert state.attributes["capacity"] == 20 and state.attributes["percent"] == 65
+    assert state.attributes["refilled_at"].startswith("2026-11-01")
+    assert state.attributes["days_left"] is not None
+    assert float(hass.states.get(size.entity_id).state) == 20.0
+    # Tracking off on the module: unknown, not 655 L
+    _feed(hub, [f"{PHILEO}/u16_w/vol_bac/info/reported 65535"])
+    await hass.async_block_till_done()
+    assert hass.states.get(old.entity_id).state == "unknown"
 
 async def test_tild_set_schedule_service(hass: HomeAssistant) -> None:
     from homeassistant.exceptions import ServiceValidationError

@@ -24,14 +24,17 @@ Tous les modules exposent aussi le signal, et selon le cas le firmware, la versi
 
 ## Traitement de l'eau
 
-Les modules de dosage avec bidon (Phileo VP, Oxeo VP, Daisy pH) ont en plus un capteur « Bidon restant » et un bouton « Bidon remplacé ».
+Les modules de dosage (Phileo VP, Oxeo VP, Daisy pH, Daisy OX) suivent leur bidon avec trois entités :
+
+- **Bidon restant** (capteur) : les litres restants, décomptés par le module lui-même (`vol_bac`).
+- **Volume du bidon** (nombre, 0,5 à 60 L) : la taille de votre bidon. Elle est gardée dans Home Assistant, pas envoyée au module.
+- **Bidon remplacé** (bouton) : remet « Bidon restant » à la valeur de « Volume du bidon ».
 
 ### Phileo VP
 
 | Commande | Type | Valeurs |
 | --- | --- | --- |
 | Consigne pH | Nombre | 6,8 à 7,6 (pas 0,05) |
-| Volume du bidon | Nombre | 1 à 60 L |
 | Dose max par jour | Nombre | 0 à 3 L (pas 0,1) |
 | Mode spa | Interrupteur | marche / arrêt |
 | Mode hivernage | Interrupteur | marche / arrêt |
@@ -44,7 +47,6 @@ Lecture : pH, mode pH (pH- / pH+), pompe doseuse, débit, injecté aujourd'hui e
 | Commande | Type | Valeurs |
 | --- | --- | --- |
 | Consigne redox | Nombre | 500 à 750 mV (pas 10) |
-| Volume du bidon | Nombre | 0 à 50 L |
 | Dose max par jour | Nombre | 0 à 5 L (pas 0,1) |
 | Priorité pH | Interrupteur | marche / arrêt : le chlore n'est injecté que si le pH est correct |
 | Mode hivernage | Interrupteur | marche / arrêt |
@@ -88,7 +90,6 @@ Lecture : redox, débit, défaut, registre d'erreur, mise en service de la sonde
 | Commande | Type | Daisy pH | Daisy OX |
 | --- | --- | --- | --- |
 | Consigne | Nombre | pH 6,8 à 7,6 (pas 0,1) | 500 à 700 mV (pas 50) |
-| Volume du bidon | Nombre | 0 à 50 L | 0 à 50 L |
 | Dose max par jour | Nombre | 0 à 2 L | 0 à 2 L |
 
 Lecture : Daisy pH — pompe doseuse, injecté aujourd'hui et total, mode pH (code) ; Daisy OX — redox.

@@ -200,7 +200,7 @@ PHILEO_POINTS: tuple[Point, ...] = (
     Point("vol_total", "Injecté total", "sensor", "u16_r", "vol_tot_inject",
           ("value",), unit="L", device_class="volume",
           state_class="total_increasing", precision=0),
-    Point("vol_bac", "Volume du bidon", "number", "u16_w", "vol_bac", ("info",),
+    Point("vol_bac", "Bidon restant", "tank", "u16_w", "vol_bac", ("info",),
           divisor=100, filter_sentinel=True, unit="L", min_value=1,
           max_value=60, step=1, category="config", icon="mdi:bottle-tonic"),
     Point("vol_max_24h", "Dose max par jour", "number", "u16_w", "vol_max_24h",
@@ -264,7 +264,7 @@ OXEO_POINTS: tuple[Point, ...] = (
     Point("vol_total", "Injecté total", "sensor", "u16_r", "vol_tot_inject",
           ("value",), unit="L", device_class="volume",
           state_class="total_increasing", precision=0),
-    Point("vol_bac", "Volume du bidon", "number", "u16_w", "vol_bac", ("info",),
+    Point("vol_bac", "Bidon restant", "tank", "u16_w", "vol_bac", ("info",),
           divisor=100, filter_sentinel=True, unit="L", min_value=0,
           max_value=50, step=1, category="config"),
     Point("vol_max_24h", "Dose max par jour", "number", "u16_w", "vol_max_24h",
@@ -686,7 +686,7 @@ _DOSING_VOLUMES = (
           state_class="total_increasing", precision=2),
 )
 _TANK_SETTINGS = (
-    Point("vol_bac", "Volume du bidon", "number", "u16_w", "vol_bac", ("info",),
+    Point("vol_bac", "Bidon restant", "tank", "u16_w", "vol_bac", ("info",),
           divisor=100, filter_sentinel=True, unit="L", min_value=0,
           max_value=50, step=1, category="config"),
     Point("vol_max_24h", "Dose max par jour", "number", "u16_w", "vol_max_24h",
@@ -911,10 +911,18 @@ def generic_point(path: str) -> Point | None:
     return replace(template, dtype=dtype, qualifiers=(qualifier,))
 
 
+def tank_point(module_type: str) -> Point | None:
+    """vol_bac of a dosing module: litres left in the tank, counted down by
+    the module itself (platform "tank": no entity of its own, see the
+    "Bidon restant" sensor, the "Volume du bidon" number and the button)."""
+    for p in POINTS_BY_TYPE.get(module_type, ()):
+        if p.platform == "tank":
+            return p
+    return None
+
+
 def has_tank(module_type: str) -> bool:
-    """Dosing modules exposing both the tank size and the total injected volume."""
-    keys = {p.key for p in POINTS_BY_TYPE.get(module_type, ())}
-    return {"vol_bac", "vol_total"} <= keys
+    return tank_point(module_type) is not None
 
 
 def points_for(module_type: str, platform: str) -> list[Point]:

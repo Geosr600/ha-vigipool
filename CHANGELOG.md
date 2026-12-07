@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.16.0
+Bidon des modules de dosage (Phileo VP, Oxeo VP, Daisy) : `vol_bac` n'est pas la taille du bidon mais **ce qu'il reste**, décompté par le module.
+- **« Bidon restant »** lit maintenant directement cette valeur du module, au lieu d'un calcul fait par Home Assistant.
+- **« Volume du bidon »** devient la taille de votre bidon, gardée dans Home Assistant : elle n'est plus envoyée au module. ⚠️ Vérifiez-la après la mise à jour (elle reprend l'ancienne valeur, qui était en fait le restant).
+- **« Bidon remplacé »** remet le restant du module à la valeur de « Volume du bidon ».
+- Les identifiants des trois entités ne changent pas. Le Daisy OX gagne le capteur et le bouton.
+
 ## 0.15.0
 Tild VP : options de l'auxiliaire, d'après les bits de `aux_conf` relevés sur un coffret réel.
 - Nouvel interrupteur **« Auxiliaire asservi à la filtration »** (option de l'appli).

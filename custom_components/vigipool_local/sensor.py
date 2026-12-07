@@ -32,6 +32,7 @@ from .points import (
     Point,
     generic_point,
     has_tank,
+    tank_point,
     is_known_type,
 )
 from .protocol import (
@@ -277,10 +278,11 @@ class VigipoolRawSensor(VigipoolEntity, SensorEntity):
 
 
 class VigipoolTankSensor(VigipoolEntity, SensorEntity, RestoreEntity):
-    """Litres left in the dosing tank since the last refill.
+    """Litres left in the dosing tank.
 
-    remaining = tank size (vol_bac, set on the device) - (total injected now -
-    total injected at the last refill). The refill baseline survives restarts.
+    Read from the module (vol_bac), which counts the tank down by itself. The
+    tank size is the "Volume du bidon" number, kept in Home Assistant; the
+    "Bidon remplacé" button writes it back into vol_bac.
     """
 
     _attr_name = "Bidon restant"
@@ -293,24 +295,12 @@ class VigipoolTankSensor(VigipoolEntity, SensorEntity, RestoreEntity):
 
     def __init__(self, hub: VigipoolHub, module: Module) -> None:
         super().__init__(hub, module, "tank_remaining")
-        pts = {p.key: p for p in POINTS_BY_TYPE[module.module_type]}
-        self._bac = pts["vol_bac"]
-        self._total = pts["vol_total"]
-        self._baseline: float | None = None
+        self._bac = tank_point(module.module_type)
         self._refilled_at: datetime | None = None
 
     async def async_added_to_hass(self) -> None:
         last = await self.async_get_last_state()
         if last is not None:
-            base = last.attributes.get("baseline_total")
-            if isinstance(base, (int, float)):
-                # The baseline is stored in litres: rescale it when the scale
-                # of the total changed since it was saved (Phileo / Oxeo
-                # total read in centilitres until 0.7.3).
-                saved = last.attributes.get("baseline_divisor", 100)
-                if not isinstance(saved, (int, float)) or saved <= 0:
-                    saved = 100
-                self._baseline = float(base) * saved / self._total.divisor
             when = last.attributes.get("refilled_at")
             if isinstance(when, str):
                 self._refilled_at = dt_util.parse_datetime(when)
@@ -323,44 +313,28 @@ class VigipoolTankSensor(VigipoolEntity, SensorEntity, RestoreEntity):
         )
         await super().async_added_to_hass()
 
-    def _litres(self, point: Point) -> float | None:
-        value = parse_number(self.hub.get_raw(self.module.prefix, point.read_paths))
-        if value is None or (point.filter_sentinel and int(value) in (65534, 65535)):
-            return None
-        return value / point.divisor
-
     @callback
     def async_refill(self) -> None:
-        """Tank replaced: start counting from the current total."""
-        self._baseline = self._litres(self._total)
+        """Tank replaced: date kept for the days-left estimate."""
         self._refilled_at = dt_util.utcnow()
         self._handle_update()
 
     def _refresh(self) -> None:
-        capacity = self._litres(self._bac)
-        total = self._litres(self._total)
-        if total is not None and self._baseline is None:
-            # First run: assume a full tank from now on.
-            self._baseline = total
-            self._refilled_at = dt_util.utcnow()
-        used = None if total is None or self._baseline is None else max(0.0, total - self._baseline)
-        if total is not None and self._baseline is not None and total < self._baseline:
-            self._baseline = total  # counter reset on the device
-            used = 0.0
-        remaining = None if capacity is None or used is None else max(0.0, capacity - used)
+        raw = parse_number(self.hub.get_raw(self.module.prefix, self._bac.read_paths))
+        remaining = None if raw is None or int(raw) in (65534, 65535) else raw / self._bac.divisor
+        capacity = self.hub.tank_capacity.get(self.module.prefix)
         self._attr_native_value = None if remaining is None else round(remaining, 2)
+        used = None if remaining is None or not capacity else max(0.0, capacity - remaining)
         days_left = None
         if remaining is not None and used and self._refilled_at is not None:
             days = (dt_util.utcnow() - self._refilled_at).total_seconds() / 86400
             if days >= 1:
-                per_day = used / days
-                days_left = round(remaining / per_day) if per_day > 0 else None
+                days_left = round(remaining / (used / days))
         self._attr_extra_state_attributes = {
             "capacity": capacity,
             "used_since_refill": None if used is None else round(used, 2),
-            "percent": None if remaining is None or not capacity else round(100 * remaining / capacity),
+            "percent": None if remaining is None or not capacity
+            else min(100, round(100 * remaining / capacity)),
             "days_left": days_left,
-            "baseline_total": self._baseline,
-            "baseline_divisor": self._total.divisor,
             "refilled_at": self._refilled_at.isoformat() if self._refilled_at else None,
         }

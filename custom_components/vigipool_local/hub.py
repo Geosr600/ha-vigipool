@@ -69,6 +69,8 @@ class VigipoolHub:
     def __init__(self, hass: HomeAssistant, entry_id: str, host: str, port: int) -> None:
         self.hass = hass
         self.entry_id = entry_id
+        # Size of each dosing tank (litres), set by the user in Home Assistant.
+        self.tank_capacity: dict[str, float] = {}
         self.host = host
         self.port = port
         self.modules: dict[str, Module] = {}

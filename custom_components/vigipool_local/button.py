@@ -1,4 +1,4 @@
-"""Buttons: "Bidon remplacé" on dosing modules (resets the tank counter)."""
+"""Buttons: "Bidon remplacé" on dosing modules (refills the tank counter)."""
 
 from __future__ import annotations
 
@@ -6,13 +6,15 @@ from homeassistant.components.button import ButtonEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dispatcher_send
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import SIGNAL_NEW_MODULE, SIGNAL_TANK_REFILL
 from .entity import VigipoolEntity
 from .hub import Module, VigipoolHub
-from .points import has_tank
+from .points import has_tank, tank_point
+from .protocol import scale_write
 
 
 async def async_setup_entry(
@@ -45,6 +47,23 @@ class VigipoolTankRefillButton(VigipoolEntity, ButtonEntity):
         super().__init__(hub, module, "tank_refilled")
 
     async def async_press(self) -> None:
+        """New tank: vol_bac (litres left, counted down by the module) is set
+        back to the tank size entered in Home Assistant."""
+        capacity = self.hub.tank_capacity.get(self.module.prefix)
+        if not capacity:
+            raise ServiceValidationError(
+                "Renseignez d'abord « Volume du bidon » pour ce module"
+            )
+        point = tank_point(self.module.module_type)
+        try:
+            await self.hub.async_publish(
+                self.module.prefix, point.dtype, point.mqtt_name,
+                point.write_qualifier or point.qualifiers[0],
+                scale_write(capacity, point.divisor),
+                optimistic_paths=point.read_paths,
+            )
+        except ConnectionError as err:
+            raise HomeAssistantError(str(err)) from err
         async_dispatcher_send(
             self.hass,
             SIGNAL_TANK_REFILL.format(entry_id=self.hub.entry_id, prefix=self.module.prefix),

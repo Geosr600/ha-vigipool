@@ -70,8 +70,8 @@ def test_point_tables_are_consistent():
         assert len(keys) == len(set(keys)), f"duplicate key in {mtype}"
         keys_by_type[mtype] = keys
         for p in pts:
-            assert p.platform in {"sensor", "binary_sensor", "number", "switch", "select", "light"}
-            if p.platform in {"number", "switch", "select", "light"}:
+            assert p.platform in {"sensor", "binary_sensor", "number", "switch", "select", "light", "tank"}
+            if p.platform in {"number", "switch", "select", "light", "tank"}:
                 assert protocol.is_writable_dtype(p.dtype), p.key
             if p.platform == "select":
                 assert p.value_map

@@ -47,6 +47,7 @@ class Point:
     #         | "version" (sw_vers read in hex: 1328 = 0x530 -> "5.30")
     #         | "flags" (bit field: labels of value_map / flag_off_labels)
     #         | "schedule" (weekly programme frame, decoded in attributes)
+    #         | "light_schedule" (lighting programme frame, read-only)
     #         | "timer_end" (unix end of a timer: "21:30", or "Aucune")
     # number: "timer_minutes" (minutes left on a unix end time; writing
     #         sets the end time and the timer state)
@@ -606,8 +607,10 @@ TILD_POINTS: tuple[Point, ...] = (
     Point("aux_sched", "Programme auxiliaire", "sensor", "s44_w", "aux_sched",
           ("info",), kind="schedule", icon="mdi:calendar-clock",
           label_paths=_TILD_AUX_TYPE, label_map=TILD_AUX_TYPE_MAP),
+    # Other layout (colour, intensity, start + duration): read-only.
     Point("light_sched", "Programme éclairage", "sensor", "s44_w",
-          "light_sched", ("info",), kind="schedule", icon="mdi:calendar-clock"),
+          "light_sched", ("info",), kind="light_schedule",
+          icon="mdi:calendar-clock"),
     Point("error", "Registre d'erreur", "sensor", "u32_r", "error", ("info",),
           kind="error_bits", category="diagnostic"),
     # Seen on a live Tild VP (December 2026 capture).

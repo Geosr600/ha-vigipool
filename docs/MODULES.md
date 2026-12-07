@@ -123,7 +123,7 @@ L'interrupteur « Filtration » affiche l'état réel de la pompe (`flow_on`) et
 
 Lecture : température de l'eau, filtration en marche, débit, statut filtration (causes de marche), auxiliaire en marche, statut, type et configuration de l'auxiliaire, température mini de l'auxiliaire, couverture (ouverte / fermée), fin de la minuterie d'éclairage (heure ou « Aucune »), coucher du soleil, registre d'erreur, liaison cloud, mise en service. Codes bruts désactivés : type d'éclairage, coupure éclairage, contre-lavage, intervalle d'entretien, précision température, sources température et redox.
 
-Programmes hebdomadaires (filtration, auxiliaire, éclairage) : affichés décodés dans les capteurs « Programme … » (créneaux, jours, vitesse dans les attributs). Le programme d'éclairage a un autre format, pas encore décodé (« Format inconnu »).
+Programmes hebdomadaires (filtration, auxiliaire, éclairage) : affichés décodés dans les capteurs « Programme … » (créneaux, jours, vitesse dans les attributs). Le programme d'éclairage a un autre format (couleur, intensité, heure de début et durée) : il est décodé en lecture seule.
 
 Les programmes de filtration et d'auxiliaire se modifient avec l'action `vigipool_local.set_schedule`, appliquée au capteur du programme. Seul le programme indiqué change, et les champs absents gardent leur valeur :
 

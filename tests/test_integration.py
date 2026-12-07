@@ -807,6 +807,19 @@ async def test_tild_set_schedule_service(hass: HomeAssistant) -> None:
     filt = _eid(hass, "sensor", tild, "filt_sched")
     aux = _eid(hass, "sensor", tild, "aux_sched")
     light = _eid(hass, "sensor", tild, "light_sched")
+    # Lighting programme (CCEI layout): week / week-end, 19:00 for 2 h, blue
+    lst = hass.states.get(light)
+    assert lst.state == "P1 inactif · P2 inactif"
+    lp1, lp2 = lst.attributes["programmes"]
+    assert lp1["jours"] == ["lundi", "mardi", "mercredi", "jeudi", "vendredi"]
+    assert lp2["jours"] == ["samedi", "dimanche"]
+    assert lp1["couleur"] == "Bleu" and lp1["intensite"] == "75 %" and lp1["vitesse"] is None
+    assert lp1["creneaux"] == [{"debut": "19:00", "fin": "21:00", "duree": "02:00"}]
+    _feed(hub, [f"{tild}/s44_w/light_sched/info/reported 01FF11090250881084"])
+    await hass.async_block_till_done()
+    lst = hass.states.get(light)
+    assert lst.state == "P1 20:00-22:00, 04:00-05:00 Séquence Arc-en-ciel"
+    assert lst.attributes["programmes"][0]["vitesse"] == "Normale"
     assert hass.states.get(filt).state == "P1 inactif · P2 04:00-06:00, 12:00-14:00, 20:00-22:00"
 
     async def call(entity_id, **data):

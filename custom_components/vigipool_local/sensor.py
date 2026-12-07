@@ -25,10 +25,19 @@ import voluptuous as vol
 from .const import SIGNAL_NEW_MODULE, SIGNAL_NEW_TOPIC, SIGNAL_TANK_REFILL
 from .entity import VigipoolEntity, VigipoolPointEntity, setup_point_platform
 from .hub import Module, VigipoolHub
-from .points import POINTS_BY_TYPE, Point, generic_point, has_tank, is_known_type
+from .points import (
+    LIGHT_BRIGHT_MAP,
+    LIGHT_CODE_MAP,
+    POINTS_BY_TYPE,
+    Point,
+    generic_point,
+    has_tank,
+    is_known_type,
+)
 from .protocol import (
     decode_flags,
     decode_schedule,
+    decode_light_schedule,
     error_bits,
     format_version,
     parse_number,
@@ -176,10 +185,16 @@ class VigipoolSensor(VigipoolPointEntity, SensorEntity):
         if kind == "version":
             self._attr_native_value = format_version(self.raw_text())
             return
-        if kind == "schedule":
+        if kind in ("schedule", "light_schedule"):
             raw = self.raw_text()
             text = raw.strip() if raw else ""
-            programmes = decode_schedule(text) if text else None
+            if kind == "light_schedule":
+                programmes = decode_light_schedule(
+                    text, LIGHT_CODE_MAP, LIGHT_BRIGHT_MAP,
+                    {1: "Lente", 2: "Normale", 3: "Rapide"},
+                ) if text else None
+            else:
+                programmes = decode_schedule(text) if text else None
             if not text:
                 self._attr_native_value = None
                 self._attr_extra_state_attributes = {}

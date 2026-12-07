@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.14.0
+- Tild VP : le **programme d'éclairage** est décodé (il affichait « Format inconnu »). Pour chaque programme : actif ou non, jours, couleur ou séquence, intensité, vitesse, heure de début, durée et heure de fin. Exemple d'état : « P1 19:00-21:00 Bleu · P2 inactif ».
+- Format repris du plugin Jeedom de CCEI. Lecture seule pour l'instant : l'action `set_schedule` continue de refuser ce programme.
+
 ## 0.13.0
 Tild VP, après comparaison avec [kalhimeo/ha-tild-vp](https://github.com/kalhimeo/ha-tild-vp) (tous ses topics sont couverts).
 - Nouveau capteur **« Débit »** (détecteur de débit du coffret), comme sur le Phileo VP et le Zelia VP.

@@ -204,6 +204,66 @@ def parse_schedule(payload: str | None) -> list[list] | None:
     return programmes
 
 
+def decode_light_schedule(
+    payload: str | None, colours: dict[int, str], levels: dict[int, str],
+    speeds: dict[int, str],
+) -> list[dict] | None:
+    """Decode the lighting programme frame (Tild VP light_sched).
+
+    Layout of CCEI's Jeedom plugin (get_sched_value, vigipool_modal_light_prog):
+    1 byte = number of programmes, then for each programme:
+      days     bit 7 = programme active, bit 0 = Sunday ... bit 6 = Saturday
+      colour   colour / sequence code (as light_code)
+      options  bits 0-1 = intensity step, bits 2 / 3 / 4 = sequence speed 1 / 2 / 3
+      count    number of time slots (1-3)
+      slots    count x (start, duration + 128), in quarters of an hour
+    None if the frame does not follow it.
+    """
+    if payload is None:
+        return None
+    text = payload.strip()
+    if not text or len(text) % 2:
+        return None
+    try:
+        data = bytes.fromhex(text)
+    except ValueError:
+        return None
+    count, pos, programmes = data[0], 1, []
+    if not 1 <= count <= 3:
+        return None
+    for _ in range(count):
+        if pos + 4 > len(data):
+            return None
+        days, colour, options, slots = data[pos : pos + 4]
+        pos += 4
+        if colour not in colours or slots > 3 or pos + 2 * slots > len(data):
+            return None
+        ranges = []
+        for _ in range(slots):
+            start, length = data[pos], data[pos + 1]
+            pos += 2
+            # Bit 7 marks a duration; without it the byte is an end time.
+            if start > 96 or (length & 0x7F) > 96:
+                return None
+            end = (start + (length & 0x7F)) % 96 if length & 0x80 else length
+            item = {"debut": _quarter(start), "fin": _quarter(end)}
+            if length & 0x80:
+                item["duree"] = _quarter(length & 0x7F)
+            ranges.append(item)
+        speed = {0b001: 1, 0b010: 2, 0b100: 3}.get((options >> 2) & 0b111)
+        programmes.append({
+            "actif": bool(days & 0x80),
+            "jours": [d for d, bit in zip(SCHEDULE_DAYS, _DAY_BITS) if days & (1 << bit)],
+            "couleur": colours[colour],
+            "intensite": levels.get(options & 0b11),
+            "vitesse": speeds.get(speed) if colour >= 16 else None,
+            "creneaux": ranges,
+        })
+    if pos != len(data):
+        return None
+    return programmes
+
+
 def decode_schedule(payload: str | None) -> list[dict] | None:
     """Decode a weekly programme frame; None if it does not follow the layout."""
     raw = parse_schedule(payload)
@@ -323,7 +383,8 @@ def schedule_summary(programmes: list[dict]) -> str:
             parts.append(f"P{i} sans créneau")
         else:
             slots = ", ".join(f"{s['debut']}-{s['fin']}" for s in prog["creneaux"])
-            parts.append(f"P{i} {slots}")
+            colour = f" {prog['couleur']}" if prog.get("couleur") else ""
+            parts.append(f"P{i} {slots}{colour}")
     return " · ".join(parts)[:255]
 
 

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.12.1
+- Tild VP : la « Minuterie d'éclairage » se règle à la minute près (au lieu de quarts d'heure).
+
 ## 0.12.0
 Tild VP.
 - L'interrupteur « Filtration » devient **« Marche continue »**, comme dans l'appli : il n'est allumé que si la marche continue est demandée, plus quand la pompe tourne sur programme. ⚠️ À adapter dans les automatisations qui s'en servaient pour savoir si la pompe tourne.

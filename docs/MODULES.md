@@ -44,14 +44,16 @@ Lecture : pH, mode pH (pH- / pH+), pompe doseuse, débit, injecté aujourd'hui e
 | Commande | Type | Valeurs |
 | --- | --- | --- |
 | Consigne redox | Nombre | 500 à 750 mV (pas 10) |
-| Volume du bidon | Nombre | 1 à 60 L |
-| Dose max par jour | Nombre | 0 à 3 L (pas 0,1) |
-| Priorité pH | Interrupteur | marche / arrêt — désactivée |
-| Mode hivernage | Interrupteur | marche / arrêt — désactivée |
-| Mode spa | Interrupteur | marche / arrêt — désactivée |
-| Cible de calibration redox | Nombre | 200 à 900 mV — désactivée |
+| Volume du bidon | Nombre | 0 à 50 L |
+| Dose max par jour | Nombre | 0 à 5 L (pas 0,1) |
+| Priorité pH | Interrupteur | marche / arrêt : le chlore n'est injecté que si le pH est correct |
+| Mode hivernage | Interrupteur | marche / arrêt |
+| Mode spa | Interrupteur | marche / arrêt |
+| Cible de calibration redox | Nombre | 550 à 750 mV — désactivée |
 
-Lecture : redox, pompe doseuse, injecté aujourd'hui et total, dose max atteinte, défaut, registre d'erreur, liaison cloud, mise en service ; mise en service de la sonde, mode redox (code), correction redox et source redox (désactivés).
+Lecture : redox, mesure redox invalide (hors 100–900 mV, l'Oxeo n'injecte plus), pompe doseuse, injecté aujourd'hui et total, dose max atteinte, défaut, registre d'erreur, liaison cloud, mise en service ; mise en service de la sonde, mode redox (code), correction redox (mV) et source redox (désactivés).
+
+L'Oxeo VP ne mesure et n'injecte qu'avec du débit, détecté par le Phileo VP : 2 minutes après la mise sous tension, puis 2 minutes après le retour du débit. Chaque module a son interrupteur d'hivernage et de spa ; les autres suivent d'eux-mêmes.
 
 ### Zelia VP
 

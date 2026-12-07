@@ -67,6 +67,8 @@ class VigipoolBinarySensor(VigipoolPointEntity, BinarySensorEntity):
             self._attr_is_on = None
         elif p.bit is not None:
             self._attr_is_on = bool(int(raw) & (1 << p.bit))
+        elif p.on_outside is not None:
+            self._attr_is_on = not p.on_outside[0] <= raw <= p.on_outside[1]
         elif p.on_if_gt is not None:
             self._attr_is_on = raw > p.on_if_gt
         else:

@@ -612,11 +612,17 @@ async def test_oxeo_anteavs_phileo_0_7_1(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
     assert hass.states.get(_eid(hass, "sensor", PHILEO, "mode")).state == "pH-"
     reg = er.async_get(hass)
-    for platform, key in (("switch", "priority"), ("switch", "winter_mode"),
-                          ("sensor", "probe_date"), ("sensor", "hw_vers"),
+    for platform, key in (("sensor", "probe_date"), ("sensor", "hw_vers"),
                           ("sensor", "serial_num")):
         ent = reg.async_get(_eid(hass, platform, oxeo, key))
         assert ent is not None and ent.disabled_by is not None, key
+    # Each module has its own switch: enabled by default since 0.11.0
+    assert hass.states.get(_eid(hass, "switch", oxeo, "priority")).state == "on"
+    invalid = _eid(hass, "binary_sensor", oxeo, "orp_invalid")
+    for raw, expected in (("650", "off"), ("950", "on"), ("65535", "on"), ("80", "on"), ("700", "off")):
+        _feed(hub, [f"{oxeo}/u16_r/value_orp/value/reported {raw}"])
+        await hass.async_block_till_done()
+        assert hass.states.get(invalid).state == expected, raw
     speed = hass.states.get(_eid(hass, "sensor", vs, "filt_speed"))
     assert speed.state == "Normal"
     assert speed.attributes["code"] == 130 and speed.attributes["forcee"] is True

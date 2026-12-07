@@ -53,6 +53,7 @@ class Point:
     on_if_gt: float | None = None
     on_value: float | None = 1.0
     bit: int | None = None  # binary sensor on a single bit of the raw value
+    on_outside: tuple[float, float] | None = None  # on below min or above max
     # switch: fixed raw values written for (off, on), instead of 0/1 or of
     # changing `bit` in the current value
     switch_raw: tuple[int, int] | None = None
@@ -238,6 +239,11 @@ OXEO_POINTS: tuple[Point, ...] = (
           ("info", "consigne"), write_qualifier="consigne",
           filter_sentinel=True, unit="mV", min_value=500, max_value=750,
           step=10, category="config", icon="mdi:target"),
+    # The Oxeo stops dosing outside 100-900 mV: it takes it as a probe fault
+    # (CCEI manual, MPNT0466).
+    Point("orp_invalid", "Mesure redox invalide", "binary_sensor", "u16_r",
+          "value_orp", ("value",), filter_sentinel=True, on_outside=(100, 900),
+          device_class="problem"),
     Point("inject_on", "Pompe doseuse", "binary_sensor", "u8_r", "inject_on",
           ("value",), device_class="running", icon="mdi:pump"),
     Point("vol_24h", "Injecté aujourd'hui", "sensor", "u16_r", "vol_24h_inject",
@@ -249,11 +255,11 @@ OXEO_POINTS: tuple[Point, ...] = (
           ("value",), unit="L", device_class="volume",
           state_class="total_increasing", precision=0),
     Point("vol_bac", "Volume du bidon", "number", "u16_w", "vol_bac", ("info",),
-          divisor=100, filter_sentinel=True, unit="L", min_value=1,
-          max_value=60, step=1, category="config"),
+          divisor=100, filter_sentinel=True, unit="L", min_value=0,
+          max_value=50, step=1, category="config"),
     Point("vol_max_24h", "Dose max par jour", "number", "u16_w", "vol_max_24h",
           ("info",), divisor=100, filter_sentinel=True, unit="L", min_value=0,
-          max_value=3, step=0.1, category="config"),
+          max_value=5, step=0.1, category="config"),
     Point("max_dose_reached", "Dose max journalière atteinte", "binary_sensor",
           "u32_r", "error", ("info",), bit=31, device_class="problem"),
     Point("fault", "Défaut", "binary_sensor", "u32_r", "error", ("info",),
@@ -265,30 +271,32 @@ OXEO_POINTS: tuple[Point, ...] = (
           category="diagnostic"),
     Point("sw_vers", "Firmware", "sensor", "u16_r", "sw_vers", ("info",),
           kind="version", category="diagnostic"),
-    # Seen on a live Oxeo VP (kalhimeo/ha-tild-vp); disabled by default.
+    # Seen on a live Oxeo VP (kalhimeo/ha-tild-vp). Each module has its own
+    # switch; the others follow through their own firmware.
+    # Priority: chlorine dosing only while the pH is correct (CCEI app).
     Point("priority", "Priorité pH", "switch", "u8_w", "priority", ("info",),
-          category="config", icon="mdi:priority-high", enabled_default=False),
+          category="config", icon="mdi:priority-high"),
     Point("winter_mode", "Mode hivernage", "switch", "u8_w", "winter_mode",
-          ("info",), category="config", icon="mdi:snowflake",
-          enabled_default=False),
+          ("info",), category="config", icon="mdi:snowflake"),
     Point("probe_date", "Mise en service de la sonde", "sensor", "u32_w",
           "date_mes_orp", ("info", "value"), kind="timestamp",
           device_class="timestamp", category="diagnostic",
           enabled_default=False),
     # Seen on a live Oxeo VP (December 2026 capture).
     Point("spa_mode", "Mode spa", "switch", "u8_w", "spa_mode", ("info",),
-          category="config", icon="mdi:hot-tub", enabled_default=False),
+          category="config", icon="mdi:hot-tub"),
     Point("mode", "Mode redox (code)", "sensor", "u8_r", "mode_orp", ("info",),
           category="diagnostic", precision=0, enabled_default=False),
     # Probe calibration. As on the Phileo, the offset stays read-only: a wrong
     # write would skew chlorine dosing.
     Point("orp_calibration_target", "Cible de calibration redox", "number",
           "u16_w", "orp_calibration_target", ("info",), filter_sentinel=True,
-          unit="mV", min_value=200, max_value=900, step=10, category="config",
+          unit="mV", min_value=550, max_value=750, step=10, category="config",
           enabled_default=False),
-    Point("orp_adjust", "Correction redox (brut)", "sensor", "i16_w",
-          "orp_adjust", ("info",), category="diagnostic", precision=0,
-          enabled_default=False),
+    # Manual offset, ±200 mV in 20 mV steps in the app. Read-only.
+    Point("orp_adjust", "Correction redox", "sensor", "i16_w",
+          "orp_adjust", ("info",), unit="mV", category="diagnostic",
+          precision=0, enabled_default=False),
     _source("source_orp", "Source redox"),
     replace(_HW_VERS, enabled_default=False), _SERIAL, _SERVER_ON, _DATE_MES,
     _MODEL_ID, _MQTT_CONNECTED,

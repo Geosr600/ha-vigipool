@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0
+Oxeo VP, ajusté sur la notice CCEI (MPNT0466) et le plugin Jeedom de CCEI.
+- Nouveau capteur **« Mesure redox invalide »** : allumé quand le redox sort de 100–900 mV, où l'Oxeo arrête d'injecter (il y voit un défaut de sonde).
+- **Dose max par jour** réglable jusqu'à 5 L (au lieu de 3 L), **volume du bidon** de 0 à 50 L (au lieu de 1 à 60 L), comme sur l'appareil.
+- **Cible de calibration redox** limitée à 550–750 mV, comme dans l'appli. **Correction redox** affichée en mV (lecture seule).
+- **Priorité pH**, **Mode hivernage** et **Mode spa** sont activés par défaut : chaque module a son propre interrupteur, les autres suivent d'eux-mêmes. Sur une installation existante, ces entités restent désactivées : les activer dans la fiche de l'Oxeo VP.
+
 ## 0.10.0
 - Tild VP : l'entité « Éclairage » devient une lumière Home Assistant complète. Les couleurs et séquences sont ses **effets** et les 4 niveaux d'intensité sa **luminosité** (25, 50, 75, 100 %, au niveau le plus proche). Elle se pilote donc depuis la fiche de la lumière, les commandes vocales, les scènes ou `light.turn_on` (`effect: Lagon`, `brightness_pct: 75`).
 - Choisir un effet ou une luminosité allume l'éclairage s'il est éteint. Les sélecteurs « Couleur / séquence », « Intensité » et « Vitesse des séquences » restent disponibles.

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.12.2
+- Tild VP : la « Minuterie d'éclairage » revient à un réglage par quarts d'heure, comme dans l'appli.
+
 ## 0.12.1
 - Tild VP : la « Minuterie d'éclairage » se règle à la minute près (au lieu de quarts d'heure).
 

@@ -579,7 +579,7 @@ TILD_POINTS: tuple[Point, ...] = (
     Point("light_timer_minutes", "Minuterie d'éclairage", "number", "u32_w",
           "light_timer", ("info",), kind="timer_minutes",
           timer_state=("u8_w", "light_state", "info"), unit="min",
-          device_class="duration", min_value=0, max_value=1440, step=1,
+          device_class="duration", min_value=0, max_value=1440, step=15,
           icon="mdi:timer-outline"),
     # Weekly programmes: decoded here, changed with the set_schedule service
     # (filtration and auxiliary; the lighting frame has another layout).

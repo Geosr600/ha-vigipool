@@ -542,10 +542,25 @@ TILD_POINTS: tuple[Point, ...] = (
     Point("auxiliary", "Marche continue auxiliaire", "switch", "u16_w",
           "aux_conf", ("info",), bit=0, icon="mdi:power-socket-eu",
           label_paths=_TILD_AUX_TYPE, label_map=TILD_AUX_TYPE_MAP),
-    # Bit 2 of aux_conf: the auxiliary starts the pump when it has to run.
-    Point("aux_force_filtration", "L'auxiliaire force la filtration", "switch",
-          "u16_w", "aux_conf", ("info",), bit=2, category="config",
+    # Options of the auxiliary in the app, one bit of aux_conf each (the
+    # other bits are kept). Bits confirmed on a live Tild VP:
+    # 0 continuous run, 1 slaved to filtration, 2 forces filtration,
+    # 3 regulated by the Tild, 4 minimum temperature, 5 ORP setpoint.
+    Point("aux_slaved", "Auxiliaire asservi à la filtration", "switch",
+          "u16_w", "aux_conf", ("info",), bit=1, category="config",
+          icon="mdi:link-variant"),
+    Point("aux_force_filtration", "Forcer la filtration par l'auxiliaire",
+          "switch", "u16_w", "aux_conf", ("info",), bit=2, category="config",
           icon="mdi:pump"),
+    Point("aux_regulated", "Auxiliaire régulé par le Tild", "switch",
+          "u16_w", "aux_conf", ("info",), bit=3, category="config",
+          icon="mdi:thermostat-auto", enabled_default=False),
+    Point("aux_cond_temp", "Auxiliaire : condition température mini", "switch",
+          "u16_w", "aux_conf", ("info",), bit=4, category="config",
+          icon="mdi:thermometer-low", enabled_default=False),
+    Point("aux_cond_orp", "Auxiliaire : condition consigne redox", "switch",
+          "u16_w", "aux_conf", ("info",), bit=5, category="config",
+          icon="mdi:flask-outline", enabled_default=False),
     # aux_state = 1: output on (the other codes are reasons for a stop).
     Point("aux_running", "Auxiliaire en marche", "binary_sensor", "u8_r",
           "aux_state", ("value", "info"), device_class="running",

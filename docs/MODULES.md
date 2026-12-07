@@ -107,7 +107,9 @@ Lecture : Daisy pH — pompe doseuse, injecté aujourd'hui et total, mode pH (co
 | Marche continue | Interrupteur | marche continue / programme |
 | Minuterie d'éclairage | Nombre | 0 à 1440 min (pas 15) : allume l'éclairage et l'éteint au bout du temps choisi, 0 annule |
 | Marche continue auxiliaire | Interrupteur | marche continue / programme |
-| L'auxiliaire force la filtration | Interrupteur | marche / arrêt |
+| Auxiliaire asservi à la filtration | Interrupteur | marche / arrêt |
+| Forcer la filtration par l'auxiliaire | Interrupteur | marche / arrêt |
+| Auxiliaire régulé par le Tild, condition température mini, condition consigne redox | Interrupteurs | marche / arrêt — désactivés |
 | Consigne de température | Nombre | 10 à 40 °C |
 | Protection hors-gel | Sélecteur | Désactivé, 0 °C, 1 °C, 2 °C |
 | Éclairage | Lumière | marche / arrêt, effets (couleurs et séquences), luminosité en 4 niveaux |

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.15.0
+Tild VP : options de l'auxiliaire, d'après les bits de `aux_conf` relevés sur un coffret réel.
+- Nouvel interrupteur **« Auxiliaire asservi à la filtration »** (option de l'appli).
+- « L'auxiliaire force la filtration » devient **« Forcer la filtration par l'auxiliaire »**, comme dans l'appli.
+- Trois interrupteurs désactivés par défaut : « Auxiliaire régulé par le Tild », « Auxiliaire : condition température mini », « Auxiliaire : condition consigne redox ».
+- Chaque interrupteur ne change que son réglage ; les autres options de l'auxiliaire sont conservées.
+
 ## 0.14.0
 - Tild VP : le **programme d'éclairage** est décodé (il affichait « Format inconnu »). Pour chaque programme : actif ou non, jours, couleur ou séquence, intensité, vitesse, heure de début, durée et heure de fin. Exemple d'état : « P1 19:00-21:00 Bleu · P2 inactif ».
 - Format repris du plugin Jeedom de CCEI. Lecture seule pour l'instant : l'action `set_schedule` continue de refuser ce programme.

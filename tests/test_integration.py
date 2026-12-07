@@ -452,6 +452,17 @@ async def test_tild_filtration_aux_and_light(hass: HomeAssistant) -> None:
         )
     # Other configuration bits preserved
     assert ("u16_w", "aux_conf", "info", 7) in sent
+    # App options of the auxiliary: one bit each, the others kept (6 -> 4)
+    assert hass.states.get(_eid(hass, "switch", TILD, "aux_slaved")).state == "on"
+    with patch.object(hub, "async_publish", side_effect=fake_publish):
+        await hass.services.async_call(
+            "switch", "turn_off",
+            {"entity_id": _eid(hass, "switch", TILD, "aux_slaved")}, blocking=True,
+        )
+    assert sent[-1] == ("u16_w", "aux_conf", "info", 4)
+    for key in ("aux_regulated", "aux_cond_temp", "aux_cond_orp"):
+        ent = er.async_get(hass).async_get(_eid(hass, "switch", TILD, key))
+        assert ent is not None and ent.disabled_by is not None, key
     assert ("u8_w", "filt_state", "info", 1) in sent
     assert ("u8_w", "light_code", "info", 3) in sent
 

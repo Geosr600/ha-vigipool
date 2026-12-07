@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.0
+Tild VP, après comparaison avec [kalhimeo/ha-tild-vp](https://github.com/kalhimeo/ha-tild-vp) (tous ses topics sont couverts).
+- Nouveau capteur **« Débit »** (détecteur de débit du coffret), comme sur le Phileo VP et le Zelia VP.
+- Nouveau capteur **« Auxiliaire en marche »** : la sortie auxiliaire est réellement alimentée.
+- Nouvel interrupteur **« L'auxiliaire force la filtration »** (réglage de l'appli, les autres réglages de l'auxiliaire sont conservés).
+- « Filtration en marche » tient aussi compte du statut de filtration : allumé si du débit est détecté ou si une cause de marche est active, éteint si l'interrupteur du coffret est sur OFF.
+
 ## 0.12.2
 - Tild VP : la « Minuterie d'éclairage » revient à un réglage par quarts d'heure, comme dans l'appli.
 

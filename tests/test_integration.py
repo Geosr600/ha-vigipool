@@ -407,6 +407,20 @@ async def test_tild_filtration_aux_and_light(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
     assert hass.states.get(filt).state == "off"
     assert hass.states.get(running).state == "on"
+    assert hass.states.get(_eid(hass, "binary_sensor", TILD, "flow_on")).state == "on"
+    # Switch of the box on OFF during a programme, no flow: not running
+    _feed(hub, [f"{TILD}/u8_r/flow_on/value/reported 0",
+                f"{TILD}/u8_w/filt_state/info/reported 34"])
+    await hass.async_block_till_done()
+    assert hass.states.get(running).state == "off"
+    _feed(hub, [f"{TILD}/u8_w/filt_state/info/reported 2"])
+    await hass.async_block_till_done()
+    assert hass.states.get(running).state == "on"
+    _feed(hub, [f"{TILD}/u8_w/filt_state/info/reported 0",
+                f"{TILD}/u8_r/aux_state/info/reported 1"])
+    await hass.async_block_till_done()
+    assert hass.states.get(_eid(hass, "binary_sensor", TILD, "aux_running")).state == "on"
+    assert hass.states.get(_eid(hass, "switch", TILD, "aux_force_filtration")).state == "on"
 
     cover = _eid(hass, "binary_sensor", TILD, "cover")
     assert hass.states.get(cover).state == "unknown"  # no cover contact yet

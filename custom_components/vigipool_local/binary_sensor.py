@@ -15,6 +15,7 @@ from .const import SIGNAL_NEW_MODULE, SIGNAL_NEW_TOPIC
 from .entity import VigipoolPointEntity, setup_point_platform
 from .hub import Module, VigipoolHub
 from .points import Point, generic_point, is_known_type
+from .protocol import parse_number
 
 
 async def async_setup_entry(
@@ -73,3 +74,9 @@ class VigipoolBinarySensor(VigipoolPointEntity, BinarySensorEntity):
             self._attr_is_on = raw > p.on_if_gt
         else:
             self._attr_is_on = raw == p.on_value
+        if p.or_flags is not None:
+            paths, causes, blocked = p.or_flags
+            flags = parse_number(self.hub.get_raw(self.module.prefix, paths))
+            if flags is not None:
+                run = bool(int(flags) & causes) and not int(flags) & blocked
+                self._attr_is_on = bool(self._attr_is_on) or run

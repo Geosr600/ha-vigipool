@@ -57,6 +57,9 @@ class Point:
     on_value: float | None = 1.0
     bit: int | None = None  # binary sensor on a single bit of the raw value
     on_outside: tuple[float, float] | None = None  # on below min or above max
+    # Also on when a bit field read on `paths` has a bit of `causes` set and
+    # none of `blocked`: (paths, causes, blocked).
+    or_flags: tuple[tuple[str, ...], int, int] | None = None
     # Light timer (kind "timer_end" / "timer_minutes"): lighting state data
     # point, 3 = on with the timer running (Tild VP).
     timer_state: tuple[str, str, str] | None = None
@@ -513,10 +516,17 @@ TILD_POINTS: tuple[Point, ...] = (
     Point("filtration", "Marche continue", "switch", "u16_w", "filt_state",
           ("info",), alt_dtypes=("u8_w",), state_paths=_FILT_STATE, bit=0,
           switch_raw=(0, 1), icon="mdi:pump"),
-    # Pump actually running (programme, continuous run, frost, auxiliary...).
+    # Pump running: flow detected, or a cause of run in filt_state (bits 0-4:
+    # continuous run, programme, frost, auxiliary, external contact) unless
+    # the switch on the box is OFF (bit 5). As in kalhimeo/ha-tild-vp.
     Point("filtration_running", "Filtration en marche", "binary_sensor",
-          "u8_r", "flow_on", state_paths=(*_state("u8_r", "flow_on"), *_FILT_STATE),
-          on_if_gt=0, on_value=None, device_class="running", icon="mdi:pump"),
+          "u8_r", "flow_on", state_paths=_state("u8_r", "flow_on"),
+          on_if_gt=0, on_value=None, or_flags=(_FILT_STATE, 0b011111, 0b100000),
+          device_class="running", icon="mdi:pump"),
+    # Flow detector of the Tild, as on the Phileo VP / Zelia VP.
+    Point("flow_on", "Débit", "binary_sensor", "u8_r", "flow_on",
+          state_paths=_state("u8_r", "flow_on"), device_class="moving",
+          icon="mdi:waves"),
     Point("filt_state", "Statut filtration", "sensor", "u16_w", "filt_state",
           ("info",), alt_dtypes=("u8_w",), kind="flags",
           value_map=TILD_FILT_FLAGS, zero_label="Arrêt", icon="mdi:pump"),
@@ -530,6 +540,14 @@ TILD_POINTS: tuple[Point, ...] = (
     # between continuous run and the weekly programme; the other bits are kept.
     Point("auxiliary", "Marche continue auxiliaire", "switch", "u16_w",
           "aux_conf", ("info",), bit=0, icon="mdi:power-socket-eu",
+          label_paths=_TILD_AUX_TYPE, label_map=TILD_AUX_TYPE_MAP),
+    # Bit 2 of aux_conf: the auxiliary starts the pump when it has to run.
+    Point("aux_force_filtration", "L'auxiliaire force la filtration", "switch",
+          "u16_w", "aux_conf", ("info",), bit=2, category="config",
+          icon="mdi:pump"),
+    # aux_state = 1: output on (the other codes are reasons for a stop).
+    Point("aux_running", "Auxiliaire en marche", "binary_sensor", "u8_r",
+          "aux_state", ("value", "info"), device_class="running",
           label_paths=_TILD_AUX_TYPE, label_map=TILD_AUX_TYPE_MAP),
     Point("aux_state", "Statut auxiliaire", "sensor", "u8_r", "aux_state",
           ("value", "info"), kind="enum", value_map=TILD_AUX_STATE_MAP,

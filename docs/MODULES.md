@@ -107,6 +107,7 @@ Lecture : Daisy pH — pompe doseuse, injecté aujourd'hui et total, mode pH (co
 | Marche continue | Interrupteur | marche continue / programme |
 | Minuterie d'éclairage | Nombre | 0 à 1440 min (pas 15) : allume l'éclairage et l'éteint au bout du temps choisi, 0 annule |
 | Marche continue auxiliaire | Interrupteur | marche continue / programme |
+| L'auxiliaire force la filtration | Interrupteur | marche / arrêt |
 | Consigne de température | Nombre | 10 à 40 °C |
 | Protection hors-gel | Sélecteur | Désactivé, 0 °C, 1 °C, 2 °C |
 | Éclairage | Lumière | marche / arrêt, effets (couleurs et séquences), luminosité en 4 niveaux |
@@ -120,7 +121,7 @@ Lecture : Daisy pH — pompe doseuse, injecté aujourd'hui et total, mode pH (co
 
 L'interrupteur « Filtration » affiche l'état réel de la pompe (`flow_on`) et commande le forçage (`filt_state`). L'interrupteur auxiliaire ne change que le bit 0 de `aux_conf` ; les autres réglages sont conservés.
 
-Lecture : température de l'eau, filtration en marche, statut filtration (causes de marche), statut, type et configuration de l'auxiliaire, température mini de l'auxiliaire, couverture (ouverte / fermée), fin de la minuterie d'éclairage (heure ou « Aucune »), coucher du soleil, registre d'erreur, liaison cloud, mise en service. Codes bruts désactivés : type d'éclairage, coupure éclairage, contre-lavage, intervalle d'entretien, précision température, sources température et redox.
+Lecture : température de l'eau, filtration en marche, débit, statut filtration (causes de marche), auxiliaire en marche, statut, type et configuration de l'auxiliaire, température mini de l'auxiliaire, couverture (ouverte / fermée), fin de la minuterie d'éclairage (heure ou « Aucune »), coucher du soleil, registre d'erreur, liaison cloud, mise en service. Codes bruts désactivés : type d'éclairage, coupure éclairage, contre-lavage, intervalle d'entretien, précision température, sources température et redox.
 
 Programmes hebdomadaires (filtration, auxiliaire, éclairage) : affichés décodés dans les capteurs « Programme … » (créneaux, jours, vitesse dans les attributs). Le programme d'éclairage a un autre format, pas encore décodé (« Format inconnu »).
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.0
+- Tild VP et Zelia VP : le capteur « Couverture fermée » devient « Couverture » et affiche **Ouverte / Fermée** au lieu de Activé / Désactivé.
+- ⚠️ Son état s'inverse : `on` = ouverte, `off` = fermée (classe « ouverture » de Home Assistant). À adapter dans les automatisations qui testaient `on` pour « fermée ». L'identifiant de l'entité ne change pas.
+- Tild VP : « Éclairage pendant la filtration » devient « Forcer la filtration pendant l'éclairage », le nom de l'appli. Activé, allumer l'éclairage lance aussi la filtration. Seul le nom change.
+
 ## 0.8.0
 - Tild VP : les programmes hebdomadaires de filtration et d'auxiliaire se modifient depuis Home Assistant avec la nouvelle action `vigipool_local.set_schedule` : actif ou non, jours, créneaux (3 au maximum, par quarts d'heure), et pour la filtration vitesse et thermorégulation. Seul le programme visé change ; ce qui n'est pas précisé est conservé.
 - L'action refuse d'écrire si la trame actuelle n'est pas entièrement comprise (c'est le cas du programme d'éclairage, d'un autre format) ou si une valeur est invalide.

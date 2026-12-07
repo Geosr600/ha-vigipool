@@ -16,7 +16,7 @@ Dans l'univers Vigipool, un seul appareil est connecté au Wi-Fi : la **centrale
 | Zelia VP (électrolyseur) | `zelix` | température, production, mode, choc, puissance, durées, dureté de l'eau, conductivité, courant/tension, défauts, type de cellule, liaison cloud |
 | Antea OX (sonde redox) | `anteaox` | ORP, débit, hivernage, calibration, date de mise en service, défauts, liaison cloud |
 | Oxeo VP (chlore liquide) | `oxeox` | ORP, consigne, pompe, volumes, défauts, priorité pH, hivernage, date de mise en service de la sonde, version matérielle, numéro de série |
-| Tild VP | `tild` | température, filtration (état réel de la pompe, statut décodé), auxiliaire (type, état, configuration, marche continue), consigne de température, hors-gel, couverture, éclairage, couleur / séquence, intensité, vitesse, éclairage pendant la filtration, minuterie d'éclairage, programmes hebdomadaires de filtration / auxiliaire / éclairage (lecture seule), registre d'erreur |
+| Tild VP | `tild` | température, filtration (état réel de la pompe, statut décodé), auxiliaire (type, état, configuration, marche continue), consigne de température, hors-gel, couverture, éclairage, couleur / séquence, intensité, vitesse, filtration forcée pendant l'éclairage, minuterie d'éclairage, programmes hebdomadaires de filtration / auxiliaire / éclairage (lecture seule), registre d'erreur |
 | Ofix VP | `ziphox` | pH, ORP, température, débit |
 | Daisy pH / Daisy OX | `daisyph` / `daisyox` | consignes, injection, volumes, bidon, dose max |
 | Antea M | `anteam` | température, ORP, consigne, modes et états filtration/éclairage/aux, couleur / séquence, type d'auxiliaire |

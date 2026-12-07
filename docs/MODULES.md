@@ -69,7 +69,7 @@ Lecture : redox, pompe doseuse, injecté aujourd'hui et total, dose max atteinte
 
 Choisir un mode d'électrolyse arrête aussi un choc en cours, comme dans l'appli.
 
-Lecture : température de l'eau, production de chlore (g/h), état de production, débit, couverture fermée, conductivité, tension et courant de cellule, durées de production, température interne, défaut, code erreur, liaison cloud.
+Lecture : température de l'eau, production de chlore (g/h), état de production, débit, couverture (ouverte / fermée), conductivité, tension et courant de cellule, durées de production, température interne, défaut, code erreur, liaison cloud.
 
 ### Antea OX
 
@@ -110,14 +110,14 @@ Lecture : Daisy pH — pompe doseuse, injecté aujourd'hui et total, mode pH (co
 | Couleur / séquence | Sélecteur | 12 couleurs, 7 séquences |
 | Intensité de l'éclairage | Sélecteur | 25, 50, 75, 100 % |
 | Vitesse des séquences | Sélecteur | Lente, Normale, Rapide |
-| Éclairage pendant la filtration | Interrupteur | marche / arrêt |
+| Forcer la filtration pendant l'éclairage | Interrupteur | marche / arrêt (comme dans l'appli : allumer l'éclairage lance aussi la pompe) |
 | Correction de la sonde | Nombre | −3 à +3 °C — désactivée |
 | Mode hivernage | Interrupteur | marche / arrêt |
 | Consigne redox | Nombre | 500 à 800 mV — désactivée (auxiliaire « Régulation Orp ») |
 
 L'interrupteur « Filtration » affiche l'état réel de la pompe (`flow_on`) et commande le forçage (`filt_state`). L'interrupteur auxiliaire ne change que le bit 0 de `aux_conf` ; les autres réglages sont conservés.
 
-Lecture : température de l'eau, statut filtration (causes de marche), état, type et configuration de l'auxiliaire, température mini de l'auxiliaire, couverture fermée, fin de la minuterie d'éclairage, coucher du soleil, registre d'erreur, liaison cloud, mise en service. Codes bruts désactivés : type d'éclairage, coupure éclairage, contre-lavage, intervalle d'entretien, précision température, sources température et redox.
+Lecture : température de l'eau, statut filtration (causes de marche), état, type et configuration de l'auxiliaire, température mini de l'auxiliaire, couverture (ouverte / fermée), fin de la minuterie d'éclairage, coucher du soleil, registre d'erreur, liaison cloud, mise en service. Codes bruts désactivés : type d'éclairage, coupure éclairage, contre-lavage, intervalle d'entretien, précision température, sources température et redox.
 
 Programmes hebdomadaires (filtration, auxiliaire, éclairage) : affichés décodés dans les capteurs « Programme … » (créneaux, jours, vitesse dans les attributs). Le programme d'éclairage a un autre format, pas encore décodé (« Format inconnu »).
 

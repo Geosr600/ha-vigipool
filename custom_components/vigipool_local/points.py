@@ -309,8 +309,10 @@ ZELIA_POINTS: tuple[Point, ...] = (
           ("value",), on_if_gt=0, on_value=None, device_class="running"),
     Point("flow_on", "Débit", "binary_sensor", "u8_r", "flow_on", ("value",),
           device_class="moving", icon="mdi:waves"),
-    Point("cover", "Couverture fermée", "binary_sensor", "u8_r", "couv_on",
-          ("value",), icon="mdi:pool"),
+    # couv_on = 1 when the cover is closed. Shown as an "opening" sensor
+    # (on = open), so Home Assistant reads "Ouverte" / "Fermée".
+    Point("cover", "Couverture", "binary_sensor", "u8_r", "couv_on",
+          ("value",), on_value=0.0, device_class="opening", icon="mdi:pool"),
     Point("conductivity", "Conductivité", "sensor", "u16_r", "value_cond",
           ("value",), unit="mS/cm", state_class="measurement", precision=0),
     Point("voltage", "Tension cellule", "sensor", "u16_r", "voltage_ely",
@@ -495,8 +497,10 @@ TILD_POINTS: tuple[Point, ...] = (
           value_map=TILD_FILT_FLAGS, zero_label="Arrêt", icon="mdi:pump"),
     # Pool cover contact wired to the Tild (1 = closed), u8_r in CCEI's
     # Jeedom plugin. Stays "unknown" on boxes without a cover contact.
-    Point("cover", "Couverture fermée", "binary_sensor", "u8_r", "couv_on",
-          state_paths=_state("u8_r", "couv_on"), icon="mdi:pool"),
+    # Shown as an "opening" sensor (on = open): "Ouverte" / "Fermée".
+    Point("cover", "Couverture", "binary_sensor", "u8_r", "couv_on",
+          state_paths=_state("u8_r", "couv_on"), on_value=0.0,
+          device_class="opening", icon="mdi:pool"),
     # aux_conf is a bit field (see TILD_AUX_CONF_FLAGS). Bit 0 switches
     # between continuous run and the weekly programme; the other bits are kept.
     Point("auxiliary", "Marche continue auxiliaire", "switch", "u16_w",
@@ -534,7 +538,8 @@ TILD_POINTS: tuple[Point, ...] = (
           category="config", enabled_default=False),
     Point("light", "Éclairage", "light", "u8_w", "light_state", ("info",)),
     *_light_settings(),
-    Point("filt_light_force", "Éclairage pendant la filtration", "switch",
+    # As in the app: with it on, switching the light on also runs the pump.
+    Point("filt_light_force", "Forcer la filtration pendant l'éclairage", "switch",
           "u8_w", "filt_light_force", ("info",), category="config",
           icon="mdi:lightbulb-auto"),
     Point("light_timer", "Fin de la minuterie d'éclairage", "sensor", "u32_w",

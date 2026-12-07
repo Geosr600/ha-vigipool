@@ -1,5 +1,6 @@
 """End-to-end tests inside a Home Assistant test instance (no real broker)."""
 
+import time
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
@@ -396,12 +397,16 @@ async def test_tild_filtration_aux_and_light(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
 
     filt = _eid(hass, "switch", TILD, "filtration")
+    running = _eid(hass, "binary_sensor", TILD, "filtration_running")
+    assert hass.states.get(filt).attributes["friendly_name"].endswith("Marche continue")
     # No flow_on yet: falls back to filt_state
     assert hass.states.get(filt).state == "off"
-    # Programmed winter circulation: pump runs, nothing forced
+    assert hass.states.get(running).state == "off"
+    # Programmed winter circulation: pump runs, no continuous run
     _feed(hub, [f"{TILD}/u8_r/flow_on/value/reported 1"])
     await hass.async_block_till_done()
-    assert hass.states.get(filt).state == "on"
+    assert hass.states.get(filt).state == "off"
+    assert hass.states.get(running).state == "on"
 
     cover = _eid(hass, "binary_sensor", TILD, "cover")
     assert hass.states.get(cover).state == "unknown"  # no cover contact yet
@@ -476,6 +481,48 @@ async def test_tild_light_effects_and_intensity(hass: HomeAssistant) -> None:
     assert sent == [("u8_w", "light_code", "info", 8), ("u8_w", "light_state", "info", 1)]
 
 
+async def test_tild_light_timer(hass: HomeAssistant) -> None:
+    """light_timer = unix end time, active while light_state = 3."""
+    entry, hub = await _setup(hass)
+    _feed(hub, [
+        f"{TILD}/u8_w/light_state/info/reported 1",
+        f"{TILD}/u32_w/light_timer/info/reported 0",
+    ])
+    await hass.async_block_till_done()
+    end_eid = _eid(hass, "sensor", TILD, "light_timer")
+    minutes = _eid(hass, "number", TILD, "light_timer_minutes")
+    assert hass.states.get(end_eid).state == "Aucune"
+    assert hass.states.get(minutes).state == "0"
+
+    end = int(time.time()) + 90 * 60 - 5
+    _feed(hub, [
+        f"{TILD}/u8_w/light_state/info/reported 3",
+        f"{TILD}/u32_w/light_timer/info/reported {end}",
+    ])
+    await hass.async_block_till_done()
+    assert hass.states.get(minutes).state == "90"
+    assert hass.states.get(end_eid).state not in ("Aucune", "unknown")
+    assert hass.states.get(_eid(hass, "light", TILD, "light")).state == "on"
+
+    sent = []
+
+    async def fake_publish(prefix, dtype, name, qualifier, raw, optimistic_paths=()):
+        sent.append((dtype, name, qualifier, raw))
+
+    with patch.object(hub, "async_publish", side_effect=fake_publish):
+        await hass.services.async_call(
+            "number", "set_value", {"entity_id": minutes, "value": 0}, blocking=True
+        )
+        assert sent == [("u8_w", "light_state", "info", 1)]
+        sent.clear()
+        await hass.services.async_call(
+            "number", "set_value", {"entity_id": minutes, "value": 120}, blocking=True
+        )
+    (_, name, _, raw), state = sent
+    assert name == "light_timer" and abs(raw - (time.time() + 7200)) < 5
+    assert state == ("u8_w", "light_state", "info", 3)
+
+
 async def test_tild_live_box_u16_filt_state_and_new_points(hass: HomeAssistant) -> None:
     """Topics as published by a live Tild VP (kalhimeo/ha-tild-vp)."""
     entry, hub = await _setup(hass)
@@ -495,7 +542,9 @@ async def test_tild_live_box_u16_filt_state_and_new_points(hass: HomeAssistant) 
     await hass.async_block_till_done()
 
     filt = _eid(hass, "switch", TILD, "filtration")
-    assert hass.states.get(filt).state == "on"  # filt_state fallback, no flow_on
+    # Programme + forced by the auxiliary: running, but no continuous run
+    assert hass.states.get(filt).state == "off"
+    assert hass.states.get(_eid(hass, "binary_sensor", TILD, "filtration_running")).state == "on"
     status = hass.states.get(_eid(hass, "sensor", TILD, "filt_state"))
     assert status.state == "Programme en cours, Forcée par l'auxiliaire"
     assert status.attributes["bits"] == [1, 3]

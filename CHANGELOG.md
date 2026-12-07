@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.12.0
+Tild VP.
+- L'interrupteur « Filtration » devient **« Marche continue »**, comme dans l'appli : il n'est allumé que si la marche continue est demandée, plus quand la pompe tourne sur programme. ⚠️ À adapter dans les automatisations qui s'en servaient pour savoir si la pompe tourne.
+- Nouveau capteur **« Filtration en marche »** : la pompe tourne, quelle qu'en soit la cause (programme, marche continue, hors-gel, auxiliaire…).
+- Nouvelle commande **« Minuterie d'éclairage »** (0 à 24 h, par quarts d'heure) : comme dans l'appli, elle allume l'éclairage et l'éteint au bout du temps choisi ; elle affiche le temps restant. 0 annule la minuterie sans éteindre.
+- « Fin de la minuterie d'éclairage » affiche l'heure d'extinction (« 21:30 », « demain 01:15 ») ou **« Aucune »** au lieu de « Inconnu ».
+- « État auxiliaire » devient **« Statut auxiliaire »**, comme « Statut filtration ».
+
 ## 0.11.0
 Oxeo VP, ajusté sur la notice CCEI (MPNT0466) et le plugin Jeedom de CCEI.
 - Nouveau capteur **« Mesure redox invalide »** : allumé quand le redox sort de 100–900 mV, où l'Oxeo arrête d'injecter (il y voit un défaut de sonde).

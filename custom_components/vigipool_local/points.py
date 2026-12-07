@@ -47,6 +47,9 @@ class Point:
     #         | "version" (sw_vers read in hex: 1328 = 0x530 -> "5.30")
     #         | "flags" (bit field: labels of value_map / flag_off_labels)
     #         | "schedule" (weekly programme frame, decoded in attributes)
+    #         | "timer_end" (unix end of a timer: "21:30", or "Aucune")
+    # number: "timer_minutes" (minutes left on a unix end time; writing
+    #         sets the end time and the timer state)
     kind: str = "number"
     value_map: dict[int, str] = field(default_factory=dict)  # enum/select
     # binary_sensor
@@ -54,6 +57,9 @@ class Point:
     on_value: float | None = 1.0
     bit: int | None = None  # binary sensor on a single bit of the raw value
     on_outside: tuple[float, float] | None = None  # on below min or above max
+    # Light timer (kind "timer_end" / "timer_minutes"): lighting state data
+    # point, 3 = on with the timer running (Tild VP).
+    timer_state: tuple[str, str, str] | None = None
     # switch: fixed raw values written for (off, on), instead of 0/1 or of
     # changing `bit` in the current value
     switch_raw: tuple[int, int] | None = None
@@ -502,10 +508,15 @@ TILD_POINTS: tuple[Point, ...] = (
     # filt_state is the manual forcing command / cause register; the pump
     # actually runs when flow_on = 1 (as shown by CCEI's Jeedom plugin).
     # Falls back to filt_state if the box never publishes flow_on.
-    Point("filtration", "Filtration", "switch", "u16_w", "filt_state", ("info",),
-          alt_dtypes=("u8_w",),
-          state_paths=(*_state("u8_r", "flow_on"), *_FILT_STATE),
-          icon="mdi:pump"),
+    # Bit 0 of filt_state = continuous run, as in the app. Writing 1 / 0 starts
+    # or stops it; the weekly programme keeps running on its own.
+    Point("filtration", "Marche continue", "switch", "u16_w", "filt_state",
+          ("info",), alt_dtypes=("u8_w",), state_paths=_FILT_STATE, bit=0,
+          switch_raw=(0, 1), icon="mdi:pump"),
+    # Pump actually running (programme, continuous run, frost, auxiliary...).
+    Point("filtration_running", "Filtration en marche", "binary_sensor",
+          "u8_r", "flow_on", state_paths=(*_state("u8_r", "flow_on"), *_FILT_STATE),
+          on_if_gt=0, on_value=None, device_class="running", icon="mdi:pump"),
     Point("filt_state", "Statut filtration", "sensor", "u16_w", "filt_state",
           ("info",), alt_dtypes=("u8_w",), kind="flags",
           value_map=TILD_FILT_FLAGS, zero_label="Arrêt", icon="mdi:pump"),
@@ -520,7 +531,7 @@ TILD_POINTS: tuple[Point, ...] = (
     Point("auxiliary", "Marche continue auxiliaire", "switch", "u16_w",
           "aux_conf", ("info",), bit=0, icon="mdi:power-socket-eu",
           label_paths=_TILD_AUX_TYPE, label_map=TILD_AUX_TYPE_MAP),
-    Point("aux_state", "État auxiliaire", "sensor", "u8_r", "aux_state",
+    Point("aux_state", "Statut auxiliaire", "sensor", "u8_r", "aux_state",
           ("value", "info"), kind="enum", value_map=TILD_AUX_STATE_MAP,
           label_paths=_TILD_AUX_TYPE, label_map=TILD_AUX_TYPE_MAP),
     Point("aux_type", "Type d'auxiliaire", "sensor", "u8_w", "aux_type",
@@ -561,8 +572,14 @@ TILD_POINTS: tuple[Point, ...] = (
     Point("filt_light_force", "Forcer la filtration pendant l'éclairage", "switch",
           "u8_w", "filt_light_force", ("info",), category="config",
           icon="mdi:lightbulb-auto"),
+    # light_timer = unix end time, used while light_state = 3 (CCEI app).
     Point("light_timer", "Fin de la minuterie d'éclairage", "sensor", "u32_w",
-          "light_timer", ("info",), kind="timestamp", device_class="timestamp",
+          "light_timer", ("info",), kind="timer_end",
+          timer_state=("u8_w", "light_state", "info"), icon="mdi:timer-outline"),
+    Point("light_timer_minutes", "Minuterie d'éclairage", "number", "u32_w",
+          "light_timer", ("info",), kind="timer_minutes",
+          timer_state=("u8_w", "light_state", "info"), unit="min",
+          device_class="duration", min_value=0, max_value=1440, step=15,
           icon="mdi:timer-outline"),
     # Weekly programmes: decoded here, changed with the set_schedule service
     # (filtration and auxiliary; the lighting frame has another layout).

@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import math
+import time
+
 from homeassistant.components.number import NumberDeviceClass, NumberEntity, NumberMode
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -33,10 +36,37 @@ class VigipoolNumber(VigipoolPointEntity, NumberEntity):
             self._attr_device_class = NumberDeviceClass(point.device_class)
 
     def _refresh(self) -> None:
+        if self.point.kind == "timer_minutes":
+            end = self.timer_end()
+            self._attr_native_value = 0 if end is None else math.ceil((end - time.time()) / 60)
+            return
         self._attr_native_value = self.scaled()
 
     async def async_set_native_value(self, value: float) -> None:
+        if self.point.kind == "timer_minutes":
+            await self._set_timer(int(value))
+            return
         try:
             await self.async_write_raw(scale_write(value, self.point.divisor))
+        except ConnectionError as err:
+            raise HomeAssistantError(str(err)) from err
+
+    async def _set_timer(self, minutes: int) -> None:
+        """Light timer as in the CCEI app: end time, then light_state = 3
+        (switches the light on). 0 cancels it and leaves the light on."""
+        dtype, name, qualifier = self.point.timer_state
+        state_path = "/".join(self.point.timer_state)
+        try:
+            if minutes > 0:
+                await self.async_write_raw(int(time.time()) + minutes * 60)
+                await self.hub.async_publish(
+                    self.module.prefix, dtype, name, qualifier, 3,
+                    optimistic_paths=(state_path,),
+                )
+            elif self.timer_end() is not None:
+                await self.hub.async_publish(
+                    self.module.prefix, dtype, name, qualifier, 1,
+                    optimistic_paths=(state_path,),
+                )
         except ConnectionError as err:
             raise HomeAssistantError(str(err)) from err

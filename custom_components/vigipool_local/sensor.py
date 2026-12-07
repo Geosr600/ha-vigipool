@@ -162,6 +162,17 @@ class VigipoolSensor(VigipoolPointEntity, SensorEntity):
             raw = self.raw_text()
             self._attr_native_value = raw.strip()[:255] if raw and raw.strip() else None
             return
+        if kind == "timer_end":
+            end = self.timer_end()
+            if end is None:
+                self._attr_native_value = "Aucune"
+                self._attr_extra_state_attributes = {"fin": None}
+            else:
+                local = dt_util.as_local(datetime.fromtimestamp(end, tz=UTC))
+                day = "" if local.date() == dt_util.now().date() else "demain "
+                self._attr_native_value = f"{day}{local:%H:%M}"
+                self._attr_extra_state_attributes = {"fin": local.isoformat()}
+            return
         if kind == "version":
             self._attr_native_value = format_version(self.raw_text())
             return

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import timedelta
+import time
 
 from homeassistant.const import EntityCategory
 from homeassistant.core import callback
@@ -11,6 +13,7 @@ from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC, Device
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.event import async_track_time_interval
 
 from .const import (
     CONF_EXCLUDED,
@@ -118,6 +121,25 @@ class VigipoolPointEntity(VigipoolEntity):
         raw = parse_number(self.hub.get_raw(self.module.prefix, p.label_paths))
         label = None if raw is None else p.label_map.get(int(raw))
         self._attr_name = f"{p.name} ({label})" if label else p.name
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        if self.point.timer_state:
+            # Timers count down without any MQTT message: refresh every 30 s.
+            self.async_on_remove(async_track_time_interval(
+                self.hass, lambda _now: self._handle_update(), timedelta(seconds=30)
+            ))
+
+    def timer_end(self) -> int | None:
+        """Unix end of a running timer, else None (timer points only)."""
+        p = self.point
+        if not p.timer_state:
+            return None
+        state = parse_number(self.hub.get_raw(self.module.prefix, ("/".join(p.timer_state),)))
+        end = parse_number(self.raw_text())
+        if state != 3 or not end or end <= time.time():
+            return None
+        return int(end)
 
     def raw_text(self) -> str | None:
         return self.hub.get_raw(self.module.prefix, self.point.read_paths)

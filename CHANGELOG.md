@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.0
+- Tild VP : l'entité « Éclairage » devient une lumière Home Assistant complète. Les couleurs et séquences sont ses **effets** et les 4 niveaux d'intensité sa **luminosité** (25, 50, 75, 100 %, au niveau le plus proche). Elle se pilote donc depuis la fiche de la lumière, les commandes vocales, les scènes ou `light.turn_on` (`effect: Lagon`, `brightness_pct: 75`).
+- Choisir un effet ou une luminosité allume l'éclairage s'il est éteint. Les sélecteurs « Couleur / séquence », « Intensité » et « Vitesse des séquences » restent disponibles.
+
 ## 0.9.0
 - Tild VP et Zelia VP : le capteur « Couverture fermée » devient « Couverture » et affiche **Ouverte / Fermée** au lieu de Activé / Désactivé.
 - ⚠️ Son état s'inverse : `on` = ouverte, `off` = fermée (classe « ouverture » de Home Assistant). À adapter dans les automatisations qui testaient `on` pour « fermée ». L'identifiant de l'entité ne change pas.

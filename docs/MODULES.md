@@ -106,7 +106,7 @@ Lecture : Daisy pH — pompe doseuse, injecté aujourd'hui et total, mode pH (co
 | Marche continue auxiliaire | Interrupteur | marche continue / programme |
 | Consigne de température | Nombre | 10 à 40 °C |
 | Protection hors-gel | Sélecteur | Désactivé, 0 °C, 1 °C, 2 °C |
-| Éclairage | Lumière | marche / arrêt |
+| Éclairage | Lumière | marche / arrêt, effets (couleurs et séquences), luminosité en 4 niveaux |
 | Couleur / séquence | Sélecteur | 12 couleurs, 7 séquences |
 | Intensité de l'éclairage | Sélecteur | 25, 50, 75, 100 % |
 | Vitesse des séquences | Sélecteur | Lente, Normale, Rapide |

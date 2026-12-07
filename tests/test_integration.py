@@ -437,6 +437,45 @@ async def test_tild_filtration_aux_and_light(hass: HomeAssistant) -> None:
     assert ("u8_w", "light_code", "info", 3) in sent
 
 
+async def test_tild_light_effects_and_intensity(hass: HomeAssistant) -> None:
+    """Colours / sequences and the 4 intensity steps on the light itself."""
+    entry, hub = await _setup(hass)
+    _feed(hub, [
+        f"{TILD}/u8_w/light_state/info/reported 1",
+        f"{TILD}/u8_w/light_code/info/reported 17",
+        f"{TILD}/u8_w/light_bright/info/reported 1",
+    ])
+    await hass.async_block_till_done()
+    light = _eid(hass, "light", TILD, "light")
+    state = hass.states.get(light)
+    assert state.state == "on"
+    assert state.attributes["effect"] == "Séquence Arc-en-ciel"
+    assert "Lagon" in state.attributes["effect_list"]
+    assert state.attributes["brightness"] == 128  # 50 %
+
+    sent = []
+
+    async def fake_publish(prefix, dtype, name, qualifier, raw, optimistic_paths=()):
+        sent.append((dtype, name, qualifier, raw))
+
+    with patch.object(hub, "async_publish", side_effect=fake_publish):
+        await hass.services.async_call(
+            "light", "turn_on",
+            {"entity_id": light, "effect": "Lagon", "brightness_pct": 80}, blocking=True,
+        )
+    # Nearest step (75 %), no second "on" for a light already on
+    assert sent == [("u8_w", "light_code", "info", 3), ("u8_w", "light_bright", "info", 2)]
+
+    sent.clear()
+    _feed(hub, [f"{TILD}/u8_w/light_state/info/reported 0"])
+    await hass.async_block_till_done()
+    with patch.object(hub, "async_publish", side_effect=fake_publish):
+        await hass.services.async_call(
+            "light", "turn_on", {"entity_id": light, "effect": "Rouge"}, blocking=True,
+        )
+    assert sent == [("u8_w", "light_code", "info", 8), ("u8_w", "light_state", "info", 1)]
+
+
 async def test_tild_live_box_u16_filt_state_and_new_points(hass: HomeAssistant) -> None:
     """Topics as published by a live Tild VP (kalhimeo/ha-tild-vp)."""
     entry, hub = await _setup(hass)

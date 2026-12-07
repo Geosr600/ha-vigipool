@@ -63,6 +63,12 @@ class Point:
     number_mode: str = "box"
     # light: optional brightness data point (0-100 %), same prefix
     brightness: tuple[str, str, str] | None = None
+    # light: colour / sequence data point shown as the light's effects
+    # (raw code -> name), and stepped intensity (raw code -> %), same prefix
+    effect: tuple[str, str, str] | None = None
+    effect_map: dict[int, str] = field(default_factory=dict)
+    level: tuple[str, str, str] | None = None
+    level_map: dict[int, int] = field(default_factory=dict)
     # Extra raw writes sent after the main one: (dtype, name, qualifier, raw)
     extra_writes: tuple[tuple[str, str, str, int], ...] = ()
     # Full read paths ("dtype/name/qualifier"), by priority, when the state is
@@ -536,7 +542,12 @@ TILD_POINTS: tuple[Point, ...] = (
           "temp_adjust", ("info",), divisor=10, unit="°C",
           device_class="temperature", min_value=-3, max_value=3, step=0.5,
           category="config", enabled_default=False),
-    Point("light", "Éclairage", "light", "u8_w", "light_state", ("info",)),
+    # Colours / sequences and the 4 intensity steps are also exposed on the
+    # light itself (effects, brightness), as a standard Home Assistant light.
+    Point("light", "Éclairage", "light", "u8_w", "light_state", ("info",),
+          effect=("u8_w", "light_code", "info"), effect_map=LIGHT_CODE_MAP,
+          level=("u8_w", "light_bright", "info"),
+          level_map={0: 25, 1: 50, 2: 75, 3: 100}),
     *_light_settings(),
     # As in the app: with it on, switching the light on also runs the pump.
     Point("filt_light_force", "Forcer la filtration pendant l'éclairage", "switch",

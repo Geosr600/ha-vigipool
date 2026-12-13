@@ -74,6 +74,8 @@ class VigipoolLight(VigipoolPointEntity, LightEntity):
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         p = self.point
+        if not self.is_on:
+            self.check_cover_open()
         try:
             if ATTR_EFFECT in kwargs and p.effect and p.effect_map:
                 codes = {v: k for k, v in p.effect_map.items()}

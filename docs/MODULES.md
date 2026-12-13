@@ -125,6 +125,8 @@ Lecture : Daisy pH — pompe doseuse, injecté aujourd'hui et total, mode pH (co
 | Mode hivernage | Interrupteur | marche / arrêt |
 | Consigne redox | Nombre | 500 à 800 mV — désactivée (auxiliaire « Régulation Orp ») |
 
+L'éclairage et la minuterie ne s'allument que **couverture ouverte**, comme dans l'appli CCEI : couverture fermée, le Tild éteint aussitôt. L'intégration refuse alors la commande avec le message « Ouvrez la couverture ». Éteindre reste possible.
+
 L'interrupteur « Filtration » affiche l'état réel de la pompe (`flow_on`) et commande le forçage (`filt_state`). L'interrupteur auxiliaire ne change que le bit 0 de `aux_conf` ; les autres réglages sont conservés.
 
 Lecture : température de l'eau, filtration en marche, débit, statut filtration (causes de marche), auxiliaire en marche, statut, type et configuration de l'auxiliaire, température mini de l'auxiliaire, couverture (ouverte / fermée), fin de la minuterie d'éclairage (heure ou « Aucune »), coucher du soleil, registre d'erreur, liaison cloud, mise en service. Codes bruts désactivés : type d'éclairage, coupure éclairage, contre-lavage, intervalle d'entretien, précision température, sources température et redox.

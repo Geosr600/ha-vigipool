@@ -146,6 +146,16 @@ class VigipoolPointEntity(VigipoolEntity):
             return None
         return int(end)
 
+    def check_cover_open(self) -> None:
+        """Refuse a command the module ignores while the pool cover is closed
+        (Tild VP lighting, as in the CCEI app). Unknown cover state: allowed."""
+        paths = self.point.cover_lock
+        if paths and parse_number(self.hub.get_raw(self.module.prefix, paths)) == 1:
+            raise ServiceValidationError(
+                "Ouvrez la couverture : le Tild n'allume pas l'éclairage "
+                "quand elle est fermée"
+            )
+
     def raw_text(self) -> str | None:
         return self.hub.get_raw(self.module.prefix, self.point.read_paths)
 

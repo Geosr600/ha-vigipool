@@ -924,3 +924,51 @@ async def test_fault_entities_are_diagnostic(hass: HomeAssistant) -> None:
         for p in points:
             if p.key in ("fault", "max_dose_reached", "orp_invalid"):
                 assert p.category == "diagnostic", p.key
+
+
+async def test_tild_light_refused_while_cover_closed(hass: HomeAssistant) -> None:
+    """The Tild VP switches its lighting off at once while the cover is closed:
+    the command is refused with a clear message instead of being sent."""
+    from homeassistant.exceptions import ServiceValidationError
+
+    entry, hub = await _setup(hass)
+    _feed(hub, [
+        f"{TILD}/u8_w/light_state/info/reported 0",
+        f"{TILD}/u32_w/light_timer/info/reported 0",
+        f"{TILD}/u8_r/couv_on/value/reported 1",
+    ])
+    await hass.async_block_till_done()
+    light = _eid(hass, "light", TILD, "light")
+    minutes = _eid(hass, "number", TILD, "light_timer_minutes")
+    sent = []
+
+    async def fake_publish(prefix, dtype, name, qualifier, raw, optimistic_paths=()):
+        sent.append((dtype, name, qualifier, raw))
+
+    with patch.object(hub, "async_publish", side_effect=fake_publish):
+        with pytest.raises(ServiceValidationError, match="couverture"):
+            await hass.services.async_call(
+                "light", "turn_on", {"entity_id": light}, blocking=True
+            )
+        with pytest.raises(ServiceValidationError, match="couverture"):
+            await hass.services.async_call(
+                "number", "set_value", {"entity_id": minutes, "value": 30}, blocking=True
+            )
+        assert sent == []
+        assert hass.states.get(light).state == "off"
+        # Switching off and cancelling the timer stay possible
+        await hass.services.async_call(
+            "light", "turn_off", {"entity_id": light}, blocking=True
+        )
+        assert sent == [("u8_w", "light_state", "info", 0)]
+        sent.clear()
+        # Cover open again: the light switches on
+        _feed(hub, [f"{TILD}/u8_r/couv_on/value/reported 0"])
+        await hass.async_block_till_done()
+        await hass.services.async_call(
+            "light", "turn_on", {"entity_id": light}, blocking=True
+        )
+    assert sent == [("u8_w", "light_state", "info", 1)]
+
+    with patch("custom_components.vigipool_local.hub.VigipoolHub.async_stop", AsyncMock()):
+        assert await hass.config_entries.async_unload(entry.entry_id)

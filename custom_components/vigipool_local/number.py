@@ -171,6 +171,8 @@ class VigipoolNumber(VigipoolPointEntity, NumberEntity):
         (switches the light on). 0 cancels it and leaves the light on."""
         dtype, name, qualifier = self.point.timer_state
         state_path = "/".join(self.point.timer_state)
+        if minutes > 0:
+            self.check_cover_open()
         try:
             if minutes > 0:
                 await self.async_write_raw(int(time.time()) + minutes * 60)

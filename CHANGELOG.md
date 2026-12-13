@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.17.1
+- Tild VP : couverture fermée, le coffret n'allume pas l'éclairage (comme dans l'appli CCEI). L'éclairage passait à « allumé » puis retombait sans explication, et la minuterie revenait à 0. L'intégration refuse maintenant la commande avec un message clair : **« Ouvrez la couverture : le Tild n'allume pas l'éclairage quand elle est fermée »**. Éteindre et annuler la minuterie restent possibles.
+
 ## 0.17.0
 - **Correction** : les minuteries (éclairage du Tild VP) remplissaient le journal de Home Assistant d'erreurs « calls async_write_ha_state from a thread other than the event loop », toutes les 30 secondes. Le rafraîchissement se fait maintenant dans la boucle principale.
 - Dosage (Phileo VP, Oxeo VP, Daisy) : nouveau nombre **« Bidon restant (réglage) »**, qui écrit directement les litres restants dans le module. Utile pour un bidon entamé ; « Bidon remplacé » continue de remettre la taille complète.

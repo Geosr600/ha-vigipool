@@ -80,6 +80,9 @@ class Point:
     effect_map: dict[int, str] = field(default_factory=dict)
     level: tuple[str, str, str] | None = None
     level_map: dict[int, int] = field(default_factory=dict)
+    # Pool cover contact (read paths, 1 = closed) that locks this command: the
+    # Tild VP does not switch its lighting on while the cover is closed.
+    cover_lock: tuple[str, ...] = ()
     # Extra raw writes sent after the main one: (dtype, name, qualifier, raw)
     extra_writes: tuple[tuple[str, str, str, int], ...] = ()
     # Full read paths ("dtype/name/qualifier"), by priority, when the state is
@@ -606,7 +609,8 @@ TILD_POINTS: tuple[Point, ...] = (
     Point("light", "Éclairage", "light", "u8_w", "light_state", ("info",),
           effect=("u8_w", "light_code", "info"), effect_map=LIGHT_CODE_MAP,
           level=("u8_w", "light_bright", "info"),
-          level_map={0: 25, 1: 50, 2: 75, 3: 100}),
+          level_map={0: 25, 1: 50, 2: 75, 3: 100},
+          cover_lock=_state("u8_r", "couv_on")),
     *_light_settings(),
     # As in the app: with it on, switching the light on also runs the pump.
     Point("filt_light_force", "Forcer la filtration pendant l'éclairage", "switch",
@@ -620,7 +624,7 @@ TILD_POINTS: tuple[Point, ...] = (
           "light_timer", ("info",), kind="timer_minutes",
           timer_state=("u8_w", "light_state", "info"), unit="min",
           device_class="duration", min_value=0, max_value=1440, step=15,
-          icon="mdi:timer-outline"),
+          icon="mdi:timer-outline", cover_lock=_state("u8_r", "couv_on")),
     # Weekly programmes: decoded here, changed with the set_schedule service
     # (filtration and auxiliary; the lighting frame has another layout).
     Point("filt_sched", "Programme filtration", "sensor", "s128_w",

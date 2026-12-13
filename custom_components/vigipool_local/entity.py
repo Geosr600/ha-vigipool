@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import timedelta
+from datetime import datetime, timedelta
 import time
 
 from homeassistant.const import EntityCategory
@@ -127,8 +127,13 @@ class VigipoolPointEntity(VigipoolEntity):
         if self.point.timer_state:
             # Timers count down without any MQTT message: refresh every 30 s.
             self.async_on_remove(async_track_time_interval(
-                self.hass, lambda _now: self._handle_update(), timedelta(seconds=30)
+                self.hass, self._handle_tick, timedelta(seconds=30)
             ))
+
+    @callback
+    def _handle_tick(self, _now: datetime) -> None:
+        """Periodic refresh, in the event loop (a lambda would run in a thread)."""
+        self._handle_update()
 
     def timer_end(self) -> int | None:
         """Unix end of a running timer, else None (timer points only)."""

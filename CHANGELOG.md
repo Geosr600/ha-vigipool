@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.17.0
+- **Correction** : les minuteries (éclairage du Tild VP) remplissaient le journal de Home Assistant d'erreurs « calls async_write_ha_state from a thread other than the event loop », toutes les 30 secondes. Le rafraîchissement se fait maintenant dans la boucle principale.
+- Dosage (Phileo VP, Oxeo VP, Daisy) : nouveau nombre **« Bidon restant (réglage) »**, qui écrit directement les litres restants dans le module. Utile pour un bidon entamé ; « Bidon remplacé » continue de remettre la taille complète.
+- **« Défaut »**, **« Dose max journalière atteinte »** et **« Mesure redox invalide »** passent en catégorie diagnostic, comme « Registre d'erreur ». Ils sortent des tableaux de bord générés automatiquement ; leurs identifiants ne changent pas.
+- Tild VP : l'interrupteur « Marche continue » devient **« Marche continue filtration »**. Seul le nom change.
+
 ## 0.16.0
 Bidon des modules de dosage (Phileo VP, Oxeo VP, Daisy) : `vol_bac` n'est pas la taille du bidon mais **ce qu'il reste**, décompté par le module.
 - **« Bidon restant »** lit maintenant directement cette valeur du module, au lieu d'un calcul fait par Home Assistant.

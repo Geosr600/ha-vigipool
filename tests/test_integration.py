@@ -383,6 +383,16 @@ async def test_tank_tracking_and_translation_keys(hass: HomeAssistant) -> None:
     assert sent == [("u16_w", "vol_bac", "info", 2500)]
     assert hass.states.get(tank).attributes["refilled_at"] is not None
 
+    # Partly used tank: the litres left are written straight into vol_bac
+    left = _eid(hass, "number", PHILEO, "tank_remaining_set")
+    assert float(hass.states.get(left).state) == float(hass.states.get(tank).state)
+    sent.clear()
+    with patch.object(hub, "async_publish", side_effect=fake_publish):
+        await hass.services.async_call(
+            "number", "set_value", {"entity_id": left, "value": 12.5}, blocking=True
+        )
+    assert sent == [("u16_w", "vol_bac", "info", 1250)]
+
     # The card finds entities by translation_key
     reg = er.async_get(hass)
     assert reg.async_get(_eid(hass, "sensor", PHILEO, "ph")).translation_key == "ph"
@@ -410,7 +420,7 @@ async def test_tild_filtration_aux_and_light(hass: HomeAssistant) -> None:
 
     filt = _eid(hass, "switch", TILD, "filtration")
     running = _eid(hass, "binary_sensor", TILD, "filtration_running")
-    assert hass.states.get(filt).attributes["friendly_name"].endswith("Marche continue")
+    assert hass.states.get(filt).attributes["friendly_name"].endswith("Marche continue filtration")
     # No flow_on yet: falls back to filt_state
     assert hass.states.get(filt).state == "off"
     assert hass.states.get(running).state == "off"
@@ -892,3 +902,25 @@ async def test_tild_set_schedule_service(hass: HomeAssistant) -> None:
             with pytest.raises(ServiceValidationError):
                 await call(entity_id, **data)
         client.publish.assert_not_called()
+
+
+async def test_timer_refresh_runs_in_event_loop(hass: HomeAssistant) -> None:
+    """The 30 s timer refresh must be a callback (a lambda runs in a thread and
+    HA then refuses async_write_ha_state)."""
+    from homeassistant.core import HassJobType, get_hassjob_callable_job_type
+
+    from custom_components.vigipool_local.entity import VigipoolPointEntity
+
+    assert (
+        get_hassjob_callable_job_type(VigipoolPointEntity._handle_tick)
+        is HassJobType.Callback
+    )
+
+
+async def test_fault_entities_are_diagnostic(hass: HomeAssistant) -> None:
+    from custom_components.vigipool_local.points import POINTS_BY_TYPE
+
+    for points in POINTS_BY_TYPE.values():
+        for p in points:
+            if p.key in ("fault", "max_dose_reached", "orp_invalid"):
+                assert p.category == "diagnostic", p.key

@@ -34,7 +34,9 @@ async def async_setup_entry(
         if module.prefix in done or not has_tank(module.module_type):
             return
         done.add(module.prefix)
-        async_add_entities([VigipoolTankCapacity(hub, module)])
+        async_add_entities(
+            [VigipoolTankCapacity(hub, module), VigipoolTankRemaining(hub, module)]
+        )
 
     entry.async_on_unload(
         async_dispatcher_connect(hass, SIGNAL_NEW_MODULE.format(entry_id=hub.entry_id), _add_module)
@@ -93,6 +95,47 @@ class VigipoolTankCapacity(VigipoolEntity, NumberEntity, RestoreEntity):
             self.hass,
             SIGNAL_UPDATE.format(entry_id=self.hub.entry_id, prefix=self.module.prefix),
         )
+
+
+class VigipoolTankRemaining(VigipoolEntity, NumberEntity):
+    """Litres left in the dosing tank, writable (vol_bac of the module).
+
+    For a tank that is not full: the "Bidon remplacé" button only writes the
+    whole tank size. The "Bidon restant" sensor keeps showing the same value.
+    """
+
+    _attr_name = "Bidon restant (réglage)"
+    _attr_translation_key = "tank_remaining_set"
+    _attr_native_unit_of_measurement = "L"
+    _attr_native_min_value = 0
+    _attr_native_max_value = 60
+    _attr_native_step = 0.1
+    _attr_mode = NumberMode.BOX
+    _attr_icon = "mdi:bottle-tonic-outline"
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, hub: VigipoolHub, module: Module) -> None:
+        super().__init__(hub, module, "tank_remaining_set")
+        self._point = tank_point(module.module_type)
+
+    def _refresh(self) -> None:
+        raw = parse_number(self.hub.get_raw(self.module.prefix, self._point.read_paths))
+        if raw is None or int(raw) in (65534, 65535):
+            self._attr_native_value = None
+        else:
+            self._attr_native_value = round(raw / self._point.divisor, 2)
+
+    async def async_set_native_value(self, value: float) -> None:
+        point = self._point
+        try:
+            await self.hub.async_publish(
+                self.module.prefix, point.dtype, point.mqtt_name,
+                point.write_qualifier or point.qualifiers[0],
+                scale_write(value, point.divisor),
+                optimistic_paths=point.read_paths,
+            )
+        except ConnectionError as err:
+            raise HomeAssistantError(str(err)) from err
 
 
 class VigipoolNumber(VigipoolPointEntity, NumberEntity):

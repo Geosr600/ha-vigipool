@@ -24,11 +24,14 @@ Tous les modules exposent aussi le signal, et selon le cas le firmware, la versi
 
 ## Traitement de l'eau
 
-Les modules de dosage (Phileo VP, Oxeo VP, Daisy pH, Daisy OX) suivent leur bidon avec trois entités :
+Les modules de dosage (Phileo VP, Oxeo VP, Daisy pH, Daisy OX) suivent leur bidon avec quatre entités :
 
 - **Bidon restant** (capteur) : les litres restants, décomptés par le module lui-même (`vol_bac`).
 - **Volume du bidon** (nombre, 0,5 à 60 L) : la taille de votre bidon. Elle est gardée dans Home Assistant, pas envoyée au module.
 - **Bidon remplacé** (bouton) : remet « Bidon restant » à la valeur de « Volume du bidon ».
+- **Bidon restant (réglage)** (nombre, 0 à 60 L) : écrit directement les litres restants dans le module, pour un bidon entamé.
+
+Les capteurs « Défaut », « Dose max journalière atteinte » et « Mesure redox invalide » sont classés en diagnostic, comme « Registre d'erreur ».
 
 ### Phileo VP
 
@@ -105,7 +108,7 @@ Lecture : Daisy pH — pompe doseuse, injecté aujourd'hui et total, mode pH (co
 
 | Commande | Type | Valeurs |
 | --- | --- | --- |
-| Marche continue | Interrupteur | marche continue / programme |
+| Marche continue filtration | Interrupteur | marche continue / programme |
 | Minuterie d'éclairage | Nombre | 0 à 1440 min (pas 15) : allume l'éclairage et l'éteint au bout du temps choisi, 0 annule |
 | Marche continue auxiliaire | Interrupteur | marche continue / programme |
 | Auxiliaire asservi à la filtration | Interrupteur | marche / arrêt |

@@ -28,7 +28,7 @@ Dans l'univers Vigipool, un seul appareil est connecté au Wi-Fi : la **centrale
 
 📖 **[Détail des commandes et des mesures de chaque module](docs/MODULES.md)**
 
-Phileo VP, Zelia VP et Antea OX ont été vérifiés sur du matériel réel. Les tables du Tild VP, de l'Oxeo VP et de l'Antea VS s'appuient sur les relevés d'un utilisateur équipé ([kalhimeo/ha-tild-vp](https://github.com/kalhimeo/ha-tild-vp)), sans test direct : les retours sont bienvenus dans les [issues](https://github.com/Geosr600/ha-vigipool/issues). Les autres tables viennent des modèles et du plugin Jeedom publiés par CCEI ([developer-ccei-pool](https://github.com/developer-ccei-pool)).
+Phileo VP, Zelia VP et Antea OX ont été vérifiés sur du matériel réel. Les tables du Tild VP, de l'Oxeo VP et de l'Antea VS s'appuient sur les relevés de [kalhimeo](https://github.com/kalhimeo) ([ha-tild-vp](https://github.com/kalhimeo/ha-tild-vp)), qui les teste sur ses propres équipements : les retours sont bienvenus dans les [issues](https://github.com/Geosr600/ha-vigipool/issues). Les autres tables viennent des modèles et du plugin Jeedom publiés par CCEI ([developer-ccei-pool](https://github.com/developer-ccei-pool)).
 
 Les réglages peu courants ou dont l'échelle n'est pas confirmée (calibrations, correction de sonde, valeurs brutes, compléments Oxeo VP) sont créés **désactivés** : ils s'activent dans la fiche de l'appareil. Le firmware s'affiche comme dans l'appli Vigipool (par ex. 5.30).
 
@@ -78,6 +78,8 @@ Les **diagnostics** de l'intégration (*Télécharger les diagnostics*) contienn
 ## Crédits
 
 Relevés sur matériel réel du Tild VP (types de données, bits de `filt_state` / `aux_conf`, format des programmes), de l'Oxeo VP et de l'Antea VS (codes de vitesse) : [kalhimeo/ha-tild-vp](https://github.com/kalhimeo/ha-tild-vp).
+
+Merci à [kalhimeo](https://github.com/kalhimeo), qui a participé à la mise au point de l'intégration et réalisé les tests sur ces équipements (Tild VP, Oxeo VP, Antea VS).
 
 Tables de points adaptées de projets sous licence MIT :
 - [TomTuTHub/tomtut-pool-dosing-vigipool](https://github.com/TomTuTHub/tomtut-pool-dosing-vigipool) (Phileo VP / Oxeo VP)

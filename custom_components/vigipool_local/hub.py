@@ -184,7 +184,9 @@ class VigipoolHub:
     def _update_device_versions(self, module: Module) -> None:
         """Mirror firmware / hardware versions on an already registered device."""
         registry = dr.async_get(self.hass)
-        device = registry.async_get_device(identifiers={(DOMAIN, module.prefix)})
+        device = registry.async_get_device_by_identifier(
+            (DOMAIN, module.prefix), self.entry_id
+        )
         if device is not None:
             registry.async_update_device(
                 device.id, sw_version=module.sw_version, hw_version=module.hw_version

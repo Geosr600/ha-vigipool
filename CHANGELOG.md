@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.17.2
+- **Correction** : l'avertissement « calls device_registry.async_get_device, which is deprecated » ne s'affiche plus dans le journal. L'intégration utilise la nouvelle recherche d'appareil de Home Assistant (l'ancienne sera supprimée en 2027.8).
+- ⚠️ Home Assistant **2026.8 ou plus récent** est maintenant requis.
+
 ## 0.17.1
 - Tild VP : couverture fermée, le coffret n'allume pas l'éclairage (comme dans l'appli CCEI). L'éclairage passait à « allumé » puis retombait sans explication, et la minuterie revenait à 0. L'intégration refuse maintenant la commande avec un message clair : **« Ouvrez la couverture : le Tild n'allume pas l'éclairage quand elle est fermée »**. Éteindre et annuler la minuterie restent possibles.
 

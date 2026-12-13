@@ -215,14 +215,14 @@ async def test_extra_points_and_device_versions(hass: HomeAssistant) -> None:
     assert hass.states.get(_eid(hass, "sensor", PHILEO, "hw_vers")).state == "1"
 
     devices = dr.async_get(hass)
-    phileo_dev = devices.async_get_device(identifiers={(DOMAIN, PHILEO)})
+    phileo_dev = devices.async_get_device_by_identifier((DOMAIN, PHILEO), entry.entry_id)
     assert phileo_dev.sw_version == "5.30" and phileo_dev.hw_version == "1"
-    assert devices.async_get_device(identifiers={(DOMAIN, zelia)}).sw_version == "3.40"
+    assert devices.async_get_device_by_identifier((DOMAIN, zelia), entry.entry_id).sw_version == "3.40"
 
     # A firmware update is mirrored on the existing device
     _feed(hub, [f"{PHILEO}/u16_r/sw_vers/info/reported 1330"])
     await hass.async_block_till_done()
-    assert devices.async_get_device(identifiers={(DOMAIN, PHILEO)}).sw_version == "5.32"
+    assert devices.async_get_device_by_identifier((DOMAIN, PHILEO), entry.entry_id).sw_version == "5.32"
 
     with patch("custom_components.vigipool_local.hub.VigipoolHub.async_stop", AsyncMock()):
         assert await hass.config_entries.async_unload(entry.entry_id)

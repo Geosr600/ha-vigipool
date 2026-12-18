@@ -36,6 +36,14 @@
         "title": "Modules found",
         "description": "These modules were found on the broker:\n\n{modules}\n\nModules that appear later are added automatically."
       },
+      "reconfigure": {
+        "title": "Change the centrale address",
+        "description": "New IP address of the Vigipool centrale, for instance after its DHCP lease or your router changed. Entities and their history are kept.",
+        "data": {
+          "host": "Host / IP address",
+          "port": "MQTT port"
+        }
+      },
       "entities": {
         "title": "Entities to create",
         "description": "Untick the entities you do not want for each module. You can change this later with **Configure** on the integration. Modules found later get all their entities."
@@ -46,21 +54,27 @@
       "no_modules": "Connected, but no Vigipool module published anything within 6 s. Check the device is the centrale and try again.",
       "no_centrale": "No Vigipool centrale found on these networks. Check the VLAN, or enter the IP address.",
       "invalid_network": "Invalid network. Example: 192.168.20.0/24",
-      "network_too_large": "Network too large (/22 at most, i.e. 1024 addresses)."
+      "network_too_large": "Network too large (/22 at most, i.e. 1024 addresses).",
+      "already_configured": "Another Vigipool Local entry already uses this address.",
+      "other_installation": "This broker relays none of the modules of this entry: it is another Vigipool installation. Add it as a new centrale instead."
     },
     "abort": {
-      "already_configured": "This centrale is already configured."
+      "already_configured": "This centrale is already configured.",
+      "reconfigure_successful": "Address updated. The integration is reloading."
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "Entities to create",
-        "description": "Untick the entities you do not want. Unticked entities are removed after saving (the integration reloads). Entity names can also be changed in each entity's settings."
+        "title": "Vigipool Local options",
+        "description": "Untick the entities you do not want. Unticked entities are removed after saving (the integration reloads). Entity names can also be changed in each entity's settings. No module is listed until the centrale has published.",
+        "data": {
+          "track_ip": "Follow the centrale's IP address"
+        },
+        "data_description": {
+          "track_ip": "When the centrale stays unreachable, scan its network and Home Assistant's networks (MQTT port) to find it at a new address: after 2 minutes, then less and less often, every 6 hours at most."
+        }
       }
-    },
-    "abort": {
-      "no_modules": "No Vigipool module with a known table has been seen yet. Wait for the centrale to publish, then try again."
     }
   },
   "services": {

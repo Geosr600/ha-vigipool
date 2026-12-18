@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.18.0b1
+Version bêta : quatre nouveautés reprises après comparaison avec l'intégration publiée par CCEI. Le suivi d'adresse et les commandes du VigiBrio n'ont pas encore été essayés sur du matériel réel.
+- **Changer l'adresse de la centrale** sans rien perdre : *Paramètres → Appareils et services → Vigipool Local → ⋮ → Reconfigurer*. Les entités et leur historique sont conservés. Une adresse qui ne relaie aucun de vos modules (une autre installation) est refusée.
+- **Suivi de l'adresse IP** : quand la centrale reste injoignable plus de 2 minutes, l'intégration analyse son réseau (/24) et ceux de Home Assistant, sur le port MQTT, pour la retrouver par ses modules. Trouvée ailleurs, l'adresse est mise à jour et l'intégration se recharge. Les recherches s'espacent ensuite (5 min, 10 min… 6 h au plus), pour une piscine coupée l'hiver. Se désactive dans **Configurer** → « Suivre l'adresse IP de la centrale ».
+- **VigiBrio** : le projecteur se pilote en **couleur** (sélecteur de couleur) et propose les **8 séquences** de CCEI comme effets (Arc-en-ciel, Fun, Océan, Flamme, Parade, Élégant, Horizon, Psyche). Le capteur « Ambiance » affiche le nom de la séquence au lieu de sa trame. Format repris des modèles et du plugin Jeedom de CCEI.
+- **Noms des entités en anglais** quand Home Assistant n'est pas en français (« Consigne pH » → « pH setpoint »). En français rien ne change, et les identifiants des entités existantes sont conservés. Les valeurs (modes, statuts, couleurs) restent en français.
+- **Configurer** s'ouvre même quand aucun module n'a encore été vu.
+
 ## 0.17.2
 - **Correction** : l'avertissement « calls device_registry.async_get_device, which is deprecated » ne s'affiche plus dans le journal. L'intégration utilise la nouvelle recherche d'appareil de Home Assistant (l'ancienne sera supprimée en 2027.8).
 - ⚠️ Home Assistant **2026.8 ou plus récent** est maintenant requis.

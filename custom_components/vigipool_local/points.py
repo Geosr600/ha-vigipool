@@ -80,6 +80,13 @@ class Point:
     effect_map: dict[int, str] = field(default_factory=dict)
     level: tuple[str, str, str] | None = None
     level_map: dict[int, int] = field(default_factory=dict)
+    # light: the `effect` data point is a text one (VigiBrio x3_color). It
+    # holds either a sequence frame (effect name -> frame) or, with
+    # `rgb_text`, a fixed colour written "#rrggbb".
+    effect_frames: dict[str, str] = field(default_factory=dict)
+    rgb_text: bool = False
+    # sensor "text": label shown for a known raw text (e.g. a sequence frame)
+    text_labels: dict[str, str] = field(default_factory=dict)
     # Pool cover contact (read paths, 1 = closed) that locks this command: the
     # Tild VP does not switch its lighting on while the cover is closed.
     cover_lock: tuple[str, ...] = ()
@@ -813,9 +820,28 @@ LYNX_POINTS: tuple[Point, ...] = (
     *_DOSING_VOLUMES, *_common(),
 )
 
+# VigiBrio sequences: frames written to x3_color by CCEI's own templates and
+# Jeedom plugin (vigipool_modal_x3_state.php). A fixed colour is "#rrggbb".
+VIGIBRIO_SEQUENCES = {
+    "Arc-en-ciel": "S#FF000094#FFFF0094#00FF0094#00FFFF94#0000FF94#FF00FF94",
+    "Fun": "S#FF000027#FFFF0027#0000FF27#00FF0027#00FFFF27#FF00FF27#FFFFFF27",
+    "Océan": "S#0000FF32KFF32#008AFF32KFF32#00D8FF32KFF32#00DCD432KFF32"
+             "#18FFFF32KFF32#01579B32KFF32#039BE532KFF32#00FFFF32KFF32",
+    "Flamme": "S#FD31034B#FE88174B#FD4E0A2B#FE6B104B#FFDD004B#FE88172D"
+              "#FFDD004B#FE88176B",
+    "Parade": "S#FFFF00FE#00FF00FE#18FFFFFEKFFFE#FF00FFFE#9C27B0FE#FF0000FE"
+              "#FFAB40FEK3CFE",
+    "Élégant": "SK8038KBF38KFF38KBF38K4438K0038K4438",
+    "Horizon": "S#0000FF7FK897F#04FFFF7F",
+    "Psyche": "S#FF005004#00000000#0000FF04#00000000#15EDFF04#00000000"
+              "#C000FF04#00000000#FFFF0004#00000000#FF00FF04#00000000",
+}
+
 VIGIBRIO_POINTS: tuple[Point, ...] = (
     Point("light", "Projecteur", "light", "u8_w", "x3_state", ("info",),
-          brightness=("u8_w", "x3_bright", "info")),
+          brightness=("u8_w", "x3_bright", "info"),
+          effect=("s128_w", "x3_color", "info"),
+          effect_frames=VIGIBRIO_SEQUENCES, rgb_text=True),
     Point("speed", "Vitesse des effets", "number", "u8_w", "x3_speed",
           ("info",), unit="%", min_value=50, max_value=150, step=50,
           category="config"),
@@ -823,7 +849,8 @@ VIGIBRIO_POINTS: tuple[Point, ...] = (
           ("info",), unit="min", min_value=0, max_value=1485, step=15,
           icon="mdi:timer-outline"),
     Point("color", "Ambiance", "sensor", "s128_w", "x3_color", ("info",),
-          kind="text", icon="mdi:palette"),
+          kind="text", icon="mdi:palette",
+          text_labels={v: k for k, v in VIGIBRIO_SEQUENCES.items()}),
     *_common(),
 )
 

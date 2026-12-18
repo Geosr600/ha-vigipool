@@ -10,6 +10,17 @@ CONF_PORT = "port"
 DEFAULT_PORT = 1883
 # Options: unique ids of the entities the user chose not to create.
 CONF_EXCLUDED = "excluded"
+# Options: look for the centrale on the network when it stays unreachable
+# (its IP address may have changed). On by default.
+CONF_TRACK_IP = "track_ip"
+
+# Search for a centrale that changed address: first one after this long
+# without a connection, then less and less often (the pool may simply be
+# switched off for the winter).
+TRACK_CHECK_INTERVAL = 60  # s
+TRACK_SEARCH_AFTER = 120  # s
+TRACK_FIRST_WAIT = 300  # s before the second search, doubled each time
+TRACK_MAX_WAIT = 6 * 3600  # s
 
 PLATFORMS = ["sensor", "binary_sensor", "number", "switch", "select", "light", "button"]
 

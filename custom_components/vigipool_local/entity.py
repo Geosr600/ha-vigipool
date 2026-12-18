@@ -24,6 +24,7 @@ from .const import (
     SIGNAL_UPDATE,
 )
 from .hub import Module, VigipoolHub
+from .i18n import localize
 from .points import Point, points_for
 from .protocol import is_sentinel, parse_number, to_signed
 
@@ -54,6 +55,14 @@ class VigipoolEntity(Entity):
         self.module = module
         self._attr_unique_id = f"{module.prefix}_{unique_suffix}"
         self._attr_device_info = device_info(hub, module)
+        # Name fixed on the class ("Bidon restant"...): shown in the user's language.
+        fixed = getattr(self, "_attr_name", None)
+        if isinstance(fixed, str):
+            self._attr_name = self.localized(fixed)
+
+    def localized(self, name: str) -> str:
+        """French name of the tables, or its English form (see i18n.py)."""
+        return localize(name, self.hub.hass.config.language)
 
     @property
     def available(self) -> bool:
@@ -98,7 +107,7 @@ class VigipoolPointEntity(VigipoolEntity):
     def __init__(self, hub: VigipoolHub, module: Module, point: Point) -> None:
         super().__init__(hub, module, point.key)
         self.point = point
-        self._attr_name = point.name
+        self._attr_name = self.localized(point.name)
         # Stable key the Lovelace card uses to find entities (name stays explicit).
         self._attr_translation_key = point.key
         if point.icon:
@@ -120,7 +129,8 @@ class VigipoolPointEntity(VigipoolEntity):
             return
         raw = parse_number(self.hub.get_raw(self.module.prefix, p.label_paths))
         label = None if raw is None else p.label_map.get(int(raw))
-        self._attr_name = f"{p.name} ({label})" if label else p.name
+        name = self.localized(p.name)
+        self._attr_name = f"{name} ({self.localized(label)})" if label else name
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()

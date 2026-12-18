@@ -27,8 +27,11 @@ def auto_enable_custom_integrations(enable_custom_integrations):
 FIXTURE = Path(__file__).parent / "fixtures" / "mqtt_zelix_sample.txt"
 
 
-async def _setup(hass: HomeAssistant):
-    entry = MockConfigEntry(domain=DOMAIN, data={"host": "192.0.2.10", "port": 1883})
+async def _setup(hass: HomeAssistant, language: str = "fr", **entry_fields):
+    hass.config.language = language  # entity names: French, or English otherwise
+    entry = MockConfigEntry(
+        domain=DOMAIN, data={"host": "192.0.2.10", "port": 1883}, **entry_fields
+    )
     entry.add_to_hass(hass)
     with patch("custom_components.vigipool_local.hub.VigipoolHub.async_start", AsyncMock()), \
          patch("custom_components.vigipool_local.hub.VigipoolHub.async_stop", AsyncMock()):
@@ -271,7 +274,7 @@ async def test_config_flow_scan(hass: HomeAssistant) -> None:
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
-    with patch("custom_components.vigipool_local.config_flow.network.async_get_adapters",
+    with patch("custom_components.vigipool_local.discovery.network.async_get_adapters",
                return_value=[{"enabled": True, "ipv4": [
                    {"address": "192.168.1.50", "network_prefix": 24}]}]):
         result = await hass.config_entries.flow.async_configure(
@@ -972,3 +975,198 @@ async def test_tild_light_refused_while_cover_closed(hass: HomeAssistant) -> Non
 
     with patch("custom_components.vigipool_local.hub.VigipoolHub.async_stop", AsyncMock()):
         assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_vigibrio_colour_and_sequences(hass: HomeAssistant) -> None:
+    """x3_color holds a fixed colour ("#rrggbb") or a sequence frame, as in
+    CCEI's templates and Jeedom plugin."""
+    from custom_components.vigipool_local.points import VIGIBRIO_SEQUENCES
+
+    entry, hub = await _setup(hass)
+    brio = "x312_0011223344AA"
+    _feed(hub, [
+        f"{brio}/u8_w/x3_state/info/reported 1",
+        f"{brio}/u8_w/x3_bright/info/reported 100",
+        f"{brio}/s128_w/x3_color/info/reported #2f5ff7",
+    ])
+    await hass.async_block_till_done()
+    light = _eid(hass, "light", brio, "light")
+    ambience = _eid(hass, "sensor", brio, "color")
+    state = hass.states.get(light)
+    assert state.attributes["rgb_color"] == (0x2F, 0x5F, 0xF7)
+    assert state.attributes["effect"] is None
+    assert state.attributes["effect_list"][0] == "Arc-en-ciel"
+    assert len(state.attributes["effect_list"]) == 8
+    assert hass.states.get(ambience).state == "#2f5ff7"
+
+    with patch.object(hub, "_client") as client:
+        await hass.services.async_call(
+            "light", "turn_on", {"entity_id": light, "effect": "Horizon"}, blocking=True
+        )
+        await hass.services.async_call(
+            "light", "turn_on", {"entity_id": light, "rgb_color": [255, 0, 16]}, blocking=True
+        )
+        sent = [c.args[:2] for c in client.publish.call_args_list]
+    topic = f"{brio}/s128_w/x3_color/info/desired"
+    assert sent == [(topic, VIGIBRIO_SEQUENCES["Horizon"]), (topic, "#ff0010")]
+    assert hass.states.get(light).attributes["rgb_color"] == (255, 0, 16)
+
+    # A running sequence is shown by name, on the light and on the sensor
+    _feed(hub, [f"{brio}/s128_w/x3_color/info/reported {VIGIBRIO_SEQUENCES['Océan']}"])
+    await hass.async_block_till_done()
+    assert hass.states.get(light).attributes["effect"] == "Océan"
+    assert hass.states.get(ambience).state == "Océan"
+
+    with pytest.raises(Exception, match="Effet inconnu"):
+        await hass.services.async_call(
+            "light", "turn_on", {"entity_id": light, "effect": "Disco"}, blocking=True
+        )
+
+
+async def test_entity_names_follow_home_assistant_language(hass: HomeAssistant) -> None:
+    entry, hub = await _setup(hass, language="en")
+    _feed(hub, [
+        f"{PHILEO}/u16_w/consigne_ph/consigne/reported 740",
+        f"{PHILEO}/u16_w/vol_bac/info/reported 2000",
+        f"{TILD}/u8_w/aux_type/info/reported 2",
+        f"{TILD}/u16_w/aux_conf/info/reported 1",
+    ])
+    await hass.async_block_till_done()
+    name = lambda eid: hass.states.get(eid).attributes["friendly_name"]  # noqa: E731
+    assert name(_eid(hass, "number", PHILEO, "ph_setpoint")) == "Phileo VP pH setpoint"
+    assert name(_eid(hass, "sensor", PHILEO, "tank_remaining")) == "Phileo VP Tank remaining"
+    assert name(_eid(hass, "button", PHILEO, "tank_refilled")) == "Phileo VP Tank replaced"
+    # The auxiliary type appended to the name is translated too
+    aux = [s for s in hass.states.async_all() if "(Heater)" in s.attributes["friendly_name"]]
+    assert aux, [s.attributes["friendly_name"] for s in hass.states.async_all()]
+    # The card still finds entities by the same key
+    reg = er.async_get(hass)
+    assert reg.async_get(_eid(hass, "number", PHILEO, "ph_setpoint")).translation_key == "ph_setpoint"
+
+
+async def test_reconfigure_moves_the_centrale(hass: HomeAssistant) -> None:
+    entry, hub = await _setup(
+        hass, unique_id="192.0.2.10:1883", title="Vigipool 192.0.2.10 (Phileo VP)"
+    )
+    _feed(hub, [f"{PHILEO}/u16_r/value_ph/value/reported 728"])
+    await hass.async_block_till_done()
+    ph = _eid(hass, "sensor", PHILEO, "ph")
+    other = MockConfigEntry(domain=DOMAIN, data={"host": "192.0.2.99", "port": 1883})
+    other.add_to_hass(hass)
+
+    result = await entry.start_reconfigure_flow(hass)
+    assert result["step_id"] == "reconfigure"
+    target = "custom_components.vigipool_local.config_flow.discover_modules"
+
+    async def submit(host, **kwargs):
+        with patch(target, **kwargs):
+            return await hass.config_entries.flow.async_configure(
+                result["flow_id"], {"host": host, "port": 1883}
+            )
+
+    assert (await submit("192.0.2.99", return_value=[PHILEO]))["errors"] == {
+        "base": "already_configured"}
+    assert (await submit("192.0.2.20", side_effect=OSError))["errors"] == {
+        "base": "cannot_connect"}
+    assert (await submit("192.0.2.20", return_value=[]))["errors"] == {"base": "no_modules"}
+    # A broker that relays none of this entry's modules is another installation
+    assert (await submit("192.0.2.20", return_value=["tild_000000000001"]))["errors"] == {
+        "base": "other_installation"}
+    assert entry.data["host"] == "192.0.2.10"
+
+    with patch("custom_components.vigipool_local.hub.VigipoolHub.async_start", AsyncMock()), \
+         patch("custom_components.vigipool_local.hub.VigipoolHub.async_stop", AsyncMock()):
+        done = await submit(" 192.0.2.20 ", return_value=[PHILEO, TILD])
+        await hass.async_block_till_done()
+    assert done["type"] is FlowResultType.ABORT and done["reason"] == "reconfigure_successful"
+    assert entry.data == {"host": "192.0.2.20", "port": 1883}
+    assert entry.unique_id == "192.0.2.20:1883"
+    assert entry.title == "Vigipool 192.0.2.20 (Phileo VP)"
+    # Reloaded on the new address, same entity
+    assert entry.runtime_data is not hub and entry.runtime_data.host == "192.0.2.20"
+    assert _eid(hass, "sensor", PHILEO, "ph") == ph
+
+
+async def test_tracker_follows_a_centrale_that_changed_address(hass: HomeAssistant) -> None:
+    from custom_components.vigipool_local import discovery
+    from custom_components.vigipool_local.const import TRACK_FIRST_WAIT, TRACK_SEARCH_AFTER
+
+    entry, hub = await _setup(
+        hass, unique_id="192.0.2.10:1883", title="Vigipool 192.0.2.10 (Phileo VP)"
+    )
+    _feed(hub, [f"{PHILEO}/u16_r/value_ph/value/reported 728"])
+    await hass.async_block_till_done()
+    tracker = discovery.CentraleTracker(hass, entry, hub)
+    scans: list[list[str]] = []
+    found: dict[str, list[str]] = {}
+
+    async def fake_scan(networks, port, probe):
+        scans.append([str(n) for n in networks])
+        return dict(found)
+
+    async def run_check():
+        tracker._async_check()
+        if tracker._task is not None:
+            await tracker._task
+
+    with patch.object(discovery, "scan", side_effect=fake_scan), \
+         patch.object(discovery, "async_adapter_networks",
+                      AsyncMock(return_value=["192.0.2.0/24", "198.51.100.0/24"])), \
+         patch("custom_components.vigipool_local.hub.VigipoolHub.async_start", AsyncMock()), \
+         patch("custom_components.vigipool_local.hub.VigipoolHub.async_stop", AsyncMock()):
+        # Connected: nothing to look for
+        await run_check()
+        assert scans == []
+        # A short outage is left to the MQTT client's own reconnection
+        hub._set_connected(False)
+        await run_check()
+        assert scans == []
+        # Long outage: the centrale's /24 comes first, then Home Assistant's networks
+        hub._disconnected_at -= TRACK_SEARCH_AFTER + 1
+        found.update({"192.0.2.77": ["tild_000000000001"]})  # someone else's centrale
+        await run_check()
+        assert scans == [["192.0.2.0/24", "198.51.100.0/24"]]
+        assert entry.data["host"] == "192.0.2.10"
+        # Not again before the waiting time has passed
+        await run_check()
+        assert len(scans) == 1
+        tracker._next_search -= TRACK_FIRST_WAIT + 1
+        found.update({"198.51.100.5": [PHILEO, "anteaox_8C4B14106B20"]})
+        await run_check()
+        await hass.async_block_till_done()
+    assert len(scans) == 2
+    assert entry.data == {"host": "198.51.100.5", "port": 1883}
+    assert entry.unique_id == "198.51.100.5:1883"
+    assert entry.title == "Vigipool 198.51.100.5 (Phileo VP)"
+    assert entry.runtime_data is not hub and entry.runtime_data.host == "198.51.100.5"
+
+
+async def test_tracker_helpers_and_option(hass: HomeAssistant) -> None:
+    from custom_components.vigipool_local import discovery
+
+    assert discovery.host_network("192.168.20.98") == "192.168.20.0/24"
+    assert discovery.host_network("centrale.lan") is None
+    assert discovery.best_match({"a": ["x_1"], "b": [PHILEO, TILD], "c": [PHILEO]},
+                                {PHILEO, TILD}) == "b"
+    assert discovery.best_match({"a": ["x_1"]}, {PHILEO}) is None
+
+    # After a restart nothing has been published yet: registered devices are used
+    entry, hub = await _setup(hass)
+    _feed(hub, [f"{PHILEO}/u16_r/value_ph/value/reported 728"])
+    await hass.async_block_till_done()
+    hub.modules.clear()
+    assert discovery.known_modules(hass, entry, hub) == {PHILEO}
+
+    # The search can be switched off in the options, even with no module listed
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["step_id"] == "init"
+    with patch("custom_components.vigipool_local.hub.VigipoolHub.async_start", AsyncMock()), \
+         patch("custom_components.vigipool_local.hub.VigipoolHub.async_stop", AsyncMock()), \
+         patch.object(discovery.CentraleTracker, "start") as start:
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {"track_ip": False}
+        )
+        await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options["track_ip"] is False
+    start.assert_not_called()

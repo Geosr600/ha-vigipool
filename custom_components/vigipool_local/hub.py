@@ -76,6 +76,7 @@ class VigipoolHub:
         self.modules: dict[str, Module] = {}
         self.connected = False
         self._disconnected_at: float | None = None
+        self._started_at: float | None = None
         self._client: mqtt.Client | None = None
         self._unsub_timer = None
 
@@ -96,6 +97,7 @@ class VigipoolHub:
             client.connect_async(self.host, self.port, keepalive=MQTT_KEEPALIVE)
             client.loop_start()
 
+        self._started_at = time.monotonic()
         await self.hass.async_add_executor_job(_start)
         self._unsub_timer = async_track_time_interval(
             self.hass, self._async_check_availability,
@@ -201,6 +203,15 @@ class VigipoolHub:
         if self._disconnected_at is None:
             return False
         return time.monotonic() - self._disconnected_at < DISCONNECT_GRACE
+
+    @property
+    def disconnected_for(self) -> float | None:
+        """Seconds without a connection (since start-up if it never came up);
+        None while connected."""
+        if self.connected:
+            return None
+        since = self._disconnected_at or self._started_at
+        return None if since is None else time.monotonic() - since
 
     def get_raw(self, prefix: str, paths: tuple[str, ...]) -> str | None:
         """First available raw payload among paths (priority order)."""

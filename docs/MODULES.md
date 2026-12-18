@@ -186,11 +186,13 @@ Lecture : vitesse de filtration réelle (Arrêt, Éco, Normal, Boost, Vitesse 4 
 
 | Commande | Type | Valeurs |
 | --- | --- | --- |
-| Projecteur | Lumière | marche / arrêt, luminosité |
+| Projecteur | Lumière | marche / arrêt, luminosité, couleur, effets (8 séquences) |
 | Vitesse des effets | Nombre | 50, 100 ou 150 % |
 | Minuterie | Nombre | 0 à 1485 min (pas 15) |
 
-Lecture : ambiance en cours.
+Séquences : Arc-en-ciel, Fun, Océan, Flamme, Parade, Élégant, Horizon, Psyche. Couleur et séquence s'écrivent dans `x3_color` : `#rrggbb` pour une couleur fixe, une trame `S…` pour une séquence (celles des modèles et du plugin Jeedom de CCEI). Non vérifié sur un projecteur réel.
+
+Lecture : ambiance en cours (nom de la séquence, ou couleur `#rrggbb`).
 
 ### VigiW@tt (lecture seule)
 

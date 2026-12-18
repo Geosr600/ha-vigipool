@@ -22,7 +22,7 @@ Dans l'univers Vigipool, un seul appareil est connecté au Wi-Fi : la **centrale
 | Antea M | `anteam` | température, ORP, consigne, modes et états filtration/éclairage/aux, couleur / séquence, type d'auxiliaire |
 | Antea VS | `anteavs` | mode de filtration, vitesse de la pompe en clair (Arrêt, Éco, Normale, Turbo, forcée ou non), skimmer, registre d'erreur |
 | Lynx VP | `lynx` | injection, volumes |
-| VigiBrio | `x312` | projecteur (on/off, luminosité), vitesse, minuterie |
+| VigiBrio | `x312` | projecteur (on/off, luminosité, couleur, 8 séquences), vitesse, minuterie |
 | VigiW@tt | `vigiwatt` | puissance, courant, tension, fréquence, facteur de puissance |
 | Autre module (Tild RC…) | `<type>` | catalogue générique (température, pH, ORP, débit, signal…) + **capteurs bruts** pour le reste |
 
@@ -54,6 +54,15 @@ Puis, après le redémarrage :
 Home Assistant doit pouvoir joindre `IP_centrale:1883` (attention aux règles inter-VLAN).
 
 Une dernière étape permet de décocher, module par module, les entités dont vous ne voulez pas. Ce choix reste modifiable via **Configurer** sur l'intégration ; le nom de chaque entité se change dans ses paramètres.
+
+Les noms des entités sont en français si Home Assistant est en français, en anglais sinon.
+
+### Si la centrale change d'adresse IP
+
+- **Automatiquement** : quand la centrale reste injoignable plus de 2 minutes, l'intégration analyse son réseau et ceux de Home Assistant (port MQTT) et la retrouve par ses modules. Les recherches s'espacent ensuite, jusqu'à une toutes les 6 heures. Pour l'éviter : **Configurer** → décocher « Suivre l'adresse IP de la centrale ».
+- **À la main** : ⋮ → **Reconfigurer** sur l'intégration, puis saisir la nouvelle adresse.
+
+Dans les deux cas, les entités et leur historique sont conservés.
 
 ## Mise en service Vigipool (rappel)
 

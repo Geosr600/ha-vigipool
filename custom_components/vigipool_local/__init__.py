@@ -11,7 +11,15 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
-from .const import CONF_EXCLUDED, CONF_HOST, CONF_PORT, DEFAULT_PORT, PLATFORMS
+from .const import (
+    CONF_EXCLUDED,
+    CONF_HOST,
+    CONF_PORT,
+    CONF_TRACK_IP,
+    DEFAULT_PORT,
+    PLATFORMS,
+)
+from .discovery import CentraleTracker
 from .hub import VigipoolHub
 from .points import POINTS_BY_TYPE
 
@@ -28,6 +36,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: VigipoolConfigEntry) -> 
     await hub.async_start()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
+    if entry.options.get(CONF_TRACK_IP, True):
+        tracker = CentraleTracker(hass, entry, hub)
+        tracker.start()
+        entry.async_on_unload(tracker.stop)
     return True
 
 

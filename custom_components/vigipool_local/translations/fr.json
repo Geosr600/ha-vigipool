@@ -36,6 +36,14 @@
         "title": "Modules trouvés",
         "description": "Modules détectés sur le broker :\n\n{modules}\n\nLes modules qui apparaîtront plus tard seront ajoutés automatiquement."
       },
+      "reconfigure": {
+        "title": "Changer l'adresse de la centrale",
+        "description": "Nouvelle adresse IP de la centrale Vigipool, par exemple après un changement de bail DHCP ou de box. Les entités et leur historique sont conservés.",
+        "data": {
+          "host": "Hôte / adresse IP",
+          "port": "Port MQTT"
+        }
+      },
       "entities": {
         "title": "Entités à créer",
         "description": "Décochez, pour chaque module, les entités dont vous ne voulez pas. Modifiable ensuite via **Configurer** sur l'intégration. Les modules détectés plus tard reçoivent toutes leurs entités."
@@ -46,21 +54,27 @@
       "no_modules": "Connecté, mais aucun module Vigipool n'a publié en 6 s. Vérifiez que l'appareil est bien la centrale et réessayez.",
       "no_centrale": "Aucune centrale Vigipool trouvée sur ces réseaux. Vérifiez le VLAN, ou saisissez l'adresse IP.",
       "invalid_network": "Réseau invalide. Exemple : 192.168.20.0/24",
-      "network_too_large": "Réseau trop grand (maximum /22, soit 1024 adresses)."
+      "network_too_large": "Réseau trop grand (maximum /22, soit 1024 adresses).",
+      "already_configured": "Une autre entrée Vigipool Local utilise déjà cette adresse.",
+      "other_installation": "Ce broker ne relaie aucun des modules de cette entrée : c'est une autre installation Vigipool. Ajoutez-la plutôt comme nouvelle centrale."
     },
     "abort": {
-      "already_configured": "Cette centrale est déjà configurée."
+      "already_configured": "Cette centrale est déjà configurée.",
+      "reconfigure_successful": "Adresse mise à jour. L'intégration se recharge."
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "Entités à créer",
-        "description": "Décochez les entités dont vous ne voulez pas. Elles sont supprimées à l'enregistrement (l'intégration se recharge). Le nom de chaque entité reste modifiable dans ses paramètres."
+        "title": "Options de Vigipool Local",
+        "description": "Décochez les entités dont vous ne voulez pas. Elles sont supprimées à l'enregistrement (l'intégration se recharge). Le nom de chaque entité reste modifiable dans ses paramètres. Aucun module n'est listé tant que la centrale n'a rien publié.",
+        "data": {
+          "track_ip": "Suivre l'adresse IP de la centrale"
+        },
+        "data_description": {
+          "track_ip": "Quand la centrale reste injoignable, analyse son réseau et ceux de Home Assistant (port MQTT) pour la retrouver à une nouvelle adresse : au bout de 2 minutes, puis de moins en moins souvent, toutes les 6 heures au plus."
+        }
       }
-    },
-    "abort": {
-      "no_modules": "Aucun module Vigipool connu n'a encore été vu. Attendez que la centrale publie, puis réessayez."
     }
   },
   "services": {

@@ -170,7 +170,9 @@ class VigipoolSensor(VigipoolPointEntity, SensorEntity):
         kind = self.point.kind
         if kind == "text":
             raw = self.raw_text()
-            self._attr_native_value = raw.strip()[:255] if raw and raw.strip() else None
+            text = raw.strip() if raw else ""
+            text = self.point.text_labels.get(text.upper(), text)
+            self._attr_native_value = text[:255] or None
             return
         if kind == "timer_end":
             end = self.timer_end()

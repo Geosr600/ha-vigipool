@@ -260,3 +260,26 @@ def test_update_schedule_refuses_what_it_cannot_write_safely():
         payload, program = kwargs.pop("payload"), kwargs.pop("program")
         with pytest.raises(ValueError):
             protocol.update_schedule(payload, program, **kwargs)
+
+
+def test_every_entity_name_has_an_english_form():
+    i18n = _load("i18n")
+    names = {"Bidon restant", "Bidon restant (réglage)", "Volume du bidon", "Bidon remplacé"}
+    for pts in (*points.POINTS_BY_TYPE.values(), tuple(points.GENERIC_FIELDS.values())):
+        for p in pts:
+            names.add(p.name)
+            if p.label_paths:
+                names.update(p.label_map.values())
+    assert sorted(n for n in names if n not in i18n.NAMES_EN) == []
+    assert i18n.localize("Consigne pH", "fr-CA") == "Consigne pH"
+    assert i18n.localize("Consigne pH", "en-GB") == "pH setpoint"
+    assert i18n.localize("Consigne pH", "de") == "pH setpoint"
+    assert i18n.localize("sans traduction", "en") == "sans traduction"
+
+
+def test_vigibrio_sequences_fit_the_text_point():
+    light = next(p for p in points.VIGIBRIO_POINTS if p.platform == "light")
+    assert light.effect == ("s128_w", "x3_color", "info") and light.rgb_text
+    assert len(light.effect_frames) == 8
+    for frame in light.effect_frames.values():
+        assert frame.startswith("S") and len(frame) <= 127 and frame == frame.upper()

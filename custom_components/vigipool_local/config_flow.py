@@ -6,7 +6,6 @@ import logging
 from typing import Any
 
 import voluptuous as vol
-from homeassistant.components import network
 from homeassistant.config_entries import (
     ConfigEntry,
     ConfigFlow,
@@ -25,11 +24,20 @@ from .const import (
     CONF_EXCLUDED,
     CONF_HOST,
     CONF_PORT,
+    CONF_TRACK_IP,
     DEFAULT_PORT,
     DOMAIN,
     MODULE_MODELS,
 )
+from .discovery import (
+    PROBE_TIMEOUT,
+    address_in_use,
+    async_adapter_networks,
+    known_modules,
+    moved_entry_update,
+)
 from .hub import discover_modules
+from .i18n import is_french, localize
 from .points import POINTS_BY_TYPE
 from .protocol import parse_prefix
 from .scanner import parse_networks, scan
@@ -38,7 +46,6 @@ _LOGGER = logging.getLogger(__name__)
 
 CONF_NETWORKS = "networks"
 CONF_CENTRALE = "centrale"
-PROBE_TIMEOUT = 4.0  # s listened on each open broker during a scan
 
 
 def _model(prefix: str) -> str:
@@ -55,6 +62,10 @@ _PLATFORM_LABELS = {
     "sensor": "capteur", "binary_sensor": "état", "number": "réglage",
     "switch": "interrupteur", "select": "choix", "light": "lumière",
 }
+_PLATFORM_LABELS_EN = {
+    "sensor": "sensor", "binary_sensor": "state", "number": "setting",
+    "switch": "switch", "select": "choice", "light": "light",
+}
 
 
 def _field(prefix: str) -> str:
@@ -62,11 +73,16 @@ def _field(prefix: str) -> str:
     return f"{_model(prefix)} ({prefix[-4:]})"
 
 
-def entity_schema(prefixes: list[str], excluded: set[str]) -> tuple[vol.Schema, dict[str, str]]:
+def entity_schema(
+    prefixes: list[str], excluded: set[str], language: str | None = "fr"
+) -> tuple[vol.Schema, dict[str, str]]:
     """One multi-select per known module listing its entities.
 
     Returns the schema and the field -> prefix mapping.
     """
+    french = is_french(language)
+    kinds = _PLATFORM_LABELS if french else _PLATFORM_LABELS_EN
+    off = " — désactivée par défaut" if french else " — disabled by default"
     schema: dict[Any, Any] = {}
     fields: dict[str, str] = {}
     for prefix in sorted(prefixes):
@@ -77,8 +93,8 @@ def entity_schema(prefixes: list[str], excluded: set[str]) -> tuple[vol.Schema, 
         options = [
             SelectOptionDict(
                 value=p.key,
-                label=f"{p.name} ({_PLATFORM_LABELS.get(p.platform, p.platform)})"
-                + ("" if p.enabled_default else " — désactivée par défaut"),
+                label=f"{localize(p.name, language)} ({kinds.get(p.platform, p.platform)})"
+                + ("" if p.enabled_default else off),
             )
             for p in pts
         ]
@@ -126,26 +142,7 @@ class VigipoolConfigFlow(ConfigFlow, domain=DOMAIN):
 
     # ------------------------------------------------------- auto search
     async def _default_networks(self) -> str:
-        nets: list[str] = []
-        try:
-            for adapter in await network.async_get_adapters(self.hass):
-                if not adapter["enabled"]:
-                    continue
-                for ip in adapter["ipv4"]:
-                    prefix = max(ip["network_prefix"], 22)  # cap the scan size
-                    nets.append(f"{ip['address']}/{prefix}")
-        except Exception:  # noqa: BLE001 - fall back to a manual entry
-            _LOGGER.debug("Could not read network adapters", exc_info=True)
-        # Normalise to network addresses, keep order, drop duplicates.
-        out: list[str] = []
-        for n in nets:
-            try:
-                net = str(parse_networks(n)[0])
-            except ValueError:
-                continue
-            if net not in out:
-                out.append(net)
-        return ", ".join(out)
+        return ", ".join(await async_adapter_networks(self.hass))
 
     async def _probe(self, host: str, port: int) -> list[str]:
         return await self.hass.async_add_executor_job(
@@ -246,11 +243,52 @@ class VigipoolConfigFlow(ConfigFlow, domain=DOMAIN):
             description_placeholders={"modules": _describe(self._found)},
         )
 
+    # ------------------------------------------------------- reconfigure
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """New address of the centrale; entities and history are kept."""
+        entry = self._get_reconfigure_entry()
+        errors: dict[str, str] = {}
+        host = entry.data.get(CONF_HOST, "")
+        port = entry.data.get(CONF_PORT, DEFAULT_PORT)
+        if user_input is not None:
+            host = user_input[CONF_HOST].strip()
+            port = int(user_input.get(CONF_PORT, DEFAULT_PORT))
+            known = known_modules(self.hass, entry, getattr(entry, "runtime_data", None))
+            if address_in_use(self.hass, entry, host, port):
+                errors["base"] = "already_configured"
+            else:
+                try:
+                    found = await self.hass.async_add_executor_job(discover_modules, host, port)
+                except OSError as err:
+                    _LOGGER.warning("Vigipool %s:%s unreachable: %s", host, port, err)
+                    errors["base"] = "cannot_connect"
+                else:
+                    if not found:
+                        errors["base"] = "no_modules"
+                    elif known and not known.intersection(found):
+                        # Another installation: its modules would be added
+                        # next to entities that never come back.
+                        errors["base"] = "other_installation"
+            if not errors:
+                return self.async_update_and_abort(
+                    entry, **moved_entry_update(entry, host, port)
+                )
+
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_HOST, default=host): str,
+                vol.Required(CONF_PORT, default=port): int,
+            }
+        )
+        return self.async_show_form(step_id="reconfigure", data_schema=schema, errors=errors)
+
     # ---------------------------------------------------------- entities
     async def async_step_entities(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        schema, fields = entity_schema(self._found, set())
+        schema, fields = entity_schema(self._found, set(), self.hass.config.language)
         if user_input is not None or not fields:
             excluded = excluded_from_input(user_input or {}, fields, set()) if fields else []
             return await self._async_create(excluded)
@@ -276,9 +314,9 @@ class VigipoolOptionsFlow(OptionsFlow):
         current = set(self.config_entry.options.get(CONF_EXCLUDED, ()))
         hub = getattr(self.config_entry, "runtime_data", None)
         prefixes = list(hub.modules) if hub is not None else []
-        schema, fields = entity_schema(prefixes, current)
-        if not fields:
-            return self.async_abort(reason="no_modules")
+        schema, fields = entity_schema(prefixes, current, self.hass.config.language)
+        track = self.config_entry.options.get(CONF_TRACK_IP, True)
+        schema = schema.extend({vol.Required(CONF_TRACK_IP, default=track): bool})
         if user_input is not None:
             shown = set(fields.values())
             keep = {uid for uid in current if not any(uid.startswith(f"{p}_") for p in shown)}
@@ -286,6 +324,7 @@ class VigipoolOptionsFlow(OptionsFlow):
                 data={
                     **self.config_entry.options,
                     CONF_EXCLUDED: excluded_from_input(user_input, fields, keep),
+                    CONF_TRACK_IP: bool(user_input.get(CONF_TRACK_IP, True)),
                 }
             )
         return self.async_show_form(step_id="init", data_schema=schema)
